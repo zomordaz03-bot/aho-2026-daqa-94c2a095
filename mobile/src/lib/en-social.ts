@@ -1,0 +1,22 @@
+// English for the Google / Apple sign-in screens (U74). Kept apart from the big dictionary so the feature ships as one unit.
+export const EN_SOCIAL: Record<string, string> = {
+  "أو": "or",
+  "المتابعة بجوجل": "Continue with Google",
+  "تعذر الدخول بجوجل. حاول تاني.": "Couldn't sign in with Google. Try again.",
+  "تعذر الدخول بـ Apple. حاول تاني.": "Couldn't sign in with Apple. Try again.",
+  "خدمات جوجل مش متاحة على الجهاز ده.": "Google services aren't available on this device.",
+  "عندك حساب بنفس الإيميل. ادخل بالإيميل وكلمة المرور الأول.": "You already have an account with this email. Sign in with your email and password first.",
+  "الإيميل ده مش متأكد عند جوجل. ادخل بالإيميل وكلمة المرور.": "This email isn't verified with Google. Sign in with your email and password.",
+  "تعذر التأكد من حسابك. حاول تاني.": "We couldn't verify your account. Try again.",
+  "الحساب ده متوقف. كلّم الدعم.": "This account is disabled. Contact support.",
+  "الحساب ده مش حساب عميل.": "This isn't a customer account.",
+  "الدخول بالطريقة دي لسه مش متاح. ادخل بالإيميل وكلمة المرور.": "This sign-in method isn't available yet. Sign in with your email and password.",
+  "تعذر تسجيل الدخول": "Couldn't sign in",
+  "السيرفر مرجّعش بيانات الدخول — حاول تاني": "The server didn't return sign-in details — try again",
+  "أكمل رقم موبايلك": "Add your mobile number",
+  "محتاجين رقمك علشان المتجر والكابتن يقدروا يكلموك بخصوص طلبك.": "We need your number so the store and the rider can reach you about your order.",
+  "رقم الموبايل": "Mobile number",
+  "حفظ والمتابعة": "Save and continue",
+  "مش حسابي؟ تسجيل الخروج": "Not my account? Sign out",
+  "تعذر حفظ الرقم. حاول تاني.": "Couldn't save the number. Try again.",
+};

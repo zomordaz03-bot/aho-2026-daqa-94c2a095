@@ -20,13 +20,15 @@ import { ACCENT, BRAND_ON } from "@/lib/theme";
 import { BRAND, LOGIN_COLORS as C } from "@/lib/brand-colors";
 import { Button, IconButton } from "react-native-paper";
 import { MaterialCommunityIcons } from "@/components/Icon";
-import { loginLayout } from "@/lib/auth-layout";
+import { fitsExtraForm, loginLayout } from "@/lib/auth-layout";
 import { takePushRoute } from "@/lib/deep-links";
 import { EMAIL_RE, clearPendingAuth } from "@/lib/otp";
 import { BackButton } from "@/components/BackButton";
 import { dirIcon } from "@/lib/direction";
+import { SocialLoginButtons, useSocialProviders } from "@/components/SocialLoginButtons";
+import { SOCIAL_BLOCK_H } from "@/lib/social-auth";
 
-/** Same flow as the website: email + password, without a login OTP. */
+/** Same flow as the website: email + password, without a login OTP. Google/Apple when AHO enables them (U74). */
 export default function Login() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,6 +41,9 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [typing, setTyping] = useState(false);
   const [hidden, setHidden] = useState(true);
+  const allProviders = useSocialProviders();
+  // Very short screens keep the fixed, non-scrolling layout and drop the optional row.
+  const providers = fitsExtraForm(height, insets.top, insets.bottom, SOCIAL_BLOCK_H) ? allProviders : [];
 
   // The keyboard takes the bottom of the screen, so the hero steps back while
   // the customer is typing and comes back once the keyboard is gone.
@@ -52,9 +57,18 @@ export default function Login() {
   }, []);
 
   const layout = useMemo(
-    () => loginLayout(height, insets.top, insets.bottom, typing),
-    [height, insets.top, insets.bottom, typing],
+    () => loginLayout(height, insets.top, insets.bottom, typing, providers.length ? SOCIAL_BLOCK_H : 0),
+    [height, insets.top, insets.bottom, typing, providers.length],
   );
+
+  /** Same landing for every sign-in method: home, then the screen that sent us here. */
+  const enterApp = async () => {
+    clearPendingAuth();
+    await qc.invalidateQueries();
+    const target = redirect ?? takePushRoute()?.path;
+    router.replace("/(tabs)/home");
+    if (target && !target.startsWith("/(tabs)/home")) router.push(target as never);
+  };
 
   const submit = async () => {
     setError(null);
@@ -64,16 +78,23 @@ export default function Login() {
     setLoading(true);
     try {
       await passwordLogin(cleaned, password);
-      clearPendingAuth();
-      await qc.invalidateQueries();
-      const target = redirect ?? takePushRoute()?.path;
-      router.replace("/(tabs)/home");
-      if (target && !target.startsWith("/(tabs)/home")) router.push(target as never);
+      await enterApp();
     } catch (e) {
       setError(e instanceof ApiError || e instanceof Error ? e.message : "تعذر تسجيل الدخول");
     } finally {
       setLoading(false);
     }
+  };
+
+  const afterSocial = async (result: { needsPhone: boolean }) => {
+    if (result.needsPhone) {
+      clearPendingAuth();
+      await qc.invalidateQueries();
+      const target = redirect ?? takePushRoute()?.path;
+      router.replace(target ? { pathname: "/complete-phone", params: { redirect: target } } : "/complete-phone");
+      return;
+    }
+    await enterApp();
   };
 
   return (
@@ -114,6 +135,18 @@ export default function Login() {
             <Button mode="text" onPress={() => router.push("/(auth)/forgot-password")} textColor={C.text} style={styles.forgot} labelStyle={styles.forgotLabel}>نسيت كلمة المرور؟</Button>
             {error && <Text style={styles.error}>{error}</Text>}
             <Button mode="contained" icon={dirIcon("arrow-left")} onPress={submit} loading={loading} disabled={loading} buttonColor={BRAND} textColor={BRAND_ON} style={styles.submit} contentStyle={{ minHeight: typing ? 48 : Math.max(52, 54 * layout.scale), flexDirection: "row-reverse" }} labelStyle={styles.submitLabel}>{loading ? "جارٍ الدخول..." : "تسجيل الدخول"}</Button>
+            {!typing && (
+              <SocialLoginButtons
+                providers={providers}
+                disabled={loading}
+                onBusy={setLoading}
+                onError={setError}
+                onDone={(result) => {
+                  setError(null);
+                  void afterSocial(result);
+                }}
+              />
+            )}
             {layout.showRegister && (
               <View
                 style={[

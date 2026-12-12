@@ -1,4 +1,5 @@
 import { EN } from "./en-dict";
+import { EN_SOCIAL } from "./en-social";
 import { EN_TEMPLATES } from "./en-templates";
 import { englishName, onNamesChange } from "./names";
 import { getLanguage, type Language } from "./prefs";
@@ -12,6 +13,8 @@ const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 // Whitespace-insensitive dictionary so multi-line JSX text still matches.
 const DICT = new Map<string, string>();
 for (const [k, v] of Object.entries(EN)) DICT.set(norm(k), v);
+// Feature dictionaries never override an existing entry.
+for (const [k, v] of Object.entries(EN_SOCIAL)) if (!DICT.has(norm(k))) DICT.set(norm(k), v);
 
 export { registerNames } from "./names";
 
@@ -104,4 +107,3 @@ export function trHtml(html: string, lang: Language = getLanguage()): string {
     .replace('dir="rtl" lang="ar"', 'dir="ltr" lang="en"')
     .replace(/>([^<>]+)</g, (_, text: string) => `>${tr(text, lang)}<`);
 }
-
