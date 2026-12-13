@@ -60,7 +60,8 @@ export function OrderChat({ orderId }: { orderId: string }) {
     <h3 className="flex items-center gap-2 font-bold text-primary"><MessageSquare className="size-5" />محادثة المتجر</h3>
     {chat && <p className="mt-1 text-sm text-muted-foreground">{chat.storeName} · #{orderId.slice(-10)}</p>}
     {chat?.notes && <div className="mt-3 border-s-4 border-brand-accent bg-muted p-3 text-sm"><strong>ملاحظات الطلب</strong><p className="mt-1 whitespace-pre-wrap break-words" dir="auto">{chat.notes}</p></div>}
-    <div ref={scroll} className="my-3 max-h-96 min-h-32 space-y-3 overflow-y-auto" onScroll={event => { const element = event.currentTarget; nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
+    <div ref={scroll} className="my-3 max-h-96 min-h-32 overflow-y-auto" onScroll={event => { const element = event.currentTarget; nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
+      <div className="flex min-h-32 flex-col justify-end gap-3">
       {query.isPending && <Loader2 className="mx-auto my-8 size-6 animate-spin text-primary" />}
       {before && <Button variant="ghost" className="w-full" disabled={history.isPending} onClick={() => { nearBottom.current = false; history.mutate(before); }}>الرسائل السابقة</Button>}
       {query.isError && <div className="space-y-3 py-4 text-center"><p className="text-sm text-destructive" role="alert">{query.error instanceof ApiError && [404, 501].includes(query.error.status) ? "المحادثة غير متاحة حاليًا، طلبك مستمر بشكل طبيعي." : "تعذر تحميل المحادثة"}</p><Button variant="outline" onClick={() => query.refetch()}>إعادة المحاولة</Button></div>}
@@ -69,6 +70,7 @@ export function OrderChat({ orderId }: { orderId: string }) {
         <p dir="auto" className="whitespace-pre-wrap break-words text-sm leading-6">{message.text}</p>
         <footer className="mt-1 flex items-center gap-2 text-xs opacity-80"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>{message.sender === "customer" && <span className="flex items-center gap-1">{message.readAt && <CheckCheck className="size-3" />}{message.readAt ? "تمت القراءة" : "تم الإرسال"}</span>}</footer>
       </article>)}
+      </div>
     </div>
     {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
     {chat && !chatWritable(chat) && <p className="mb-3 text-sm text-muted-foreground">{chat.receivedByStore ? "المحادثة للقراءة فقط" : "في انتظار وصول الطلب للمتجر"}</p>}

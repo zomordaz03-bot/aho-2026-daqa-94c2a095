@@ -4,7 +4,7 @@ import { useCheckoutVerification } from "../../shared/use-checkout-verification"
 import { VERIFICATION_COPY } from "../../shared/checkout-verification";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, getAccessToken } from "@/lib/api";
+import { api, ApiError, getAccessToken } from "@/lib/api";
 import { PrescriptionScan } from "@/components/PrescriptionScan";
 import { Button } from "@/components/ui/button";
 import { prescriptionRequestOnly, prescriptionOrderFields } from "@/lib/prescription-attachment";
@@ -195,7 +195,7 @@ function CheckoutPage() {
   const requestOnly = prescriptionRequestOnly(cart.items.length, cart.prescription);
   const belowMin = !requestOnly && minOrder > 0 && subtotal < minOrder;
   const walletBalance = availableBalance(walletQ.data?.balance ?? 0);
-  const walletEnough = walletBalance >= total;
+  const walletEnough = walletQ.isSuccess && !walletQ.isError && walletBalance >= total;
   const usingWallet = payMethod === "wallet" && walletEnough;
 
   // سبب واضح يمنع تأكيد الطلب — من غيره الزرار كان بيتقفل من غير ما العميل يعرف ليه.
@@ -216,6 +216,7 @@ function CheckoutPage() {
 
   const holdRef = useRef<WalletHold | null>(null);
   const payRefRef = useRef<string | null>(null);
+  const attemptRef = useRef<string | null>(null);
   const prescriptionUpload = useRef<{ image: string; id: string } | null>(null);
 
   const place = useMutation({
@@ -240,9 +241,11 @@ function CheckoutPage() {
         }
       }
 
+      attemptRef.current ??= `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+
       // قفل مؤقت للمبلغ قبل ما نبدأ الدفع علشان منخصمش مرتين
       if (usingWallet && !holdRef.current) {
-        const reference = `chk-${cart.storeId}-${total}`;
+        const reference = attemptRef.current;
         const { hold, duplicate } = await holdWalletAmount(total, reference);
         holdRef.current = hold;
         if (!duplicate) {
@@ -263,12 +266,13 @@ function CheckoutPage() {
       // فنولّده هنا ونستخدم نفس المرجع في بوابة الدفع.
       const paymentRef =
         payMethod === "online"
-          ? `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`
+          ? attemptRef.current
           : undefined;
       payRefRef.current = paymentRef ?? null;
 
       return api<{ _id?: string; id?: string }>("/customer/orders", {
         method: "POST",
+        headers: { "Idempotency-Key": paymentRef ?? attemptRef.current },
         body: JSON.stringify({
           storeId: cart.storeId,
           addressId: isPickup ? undefined : activeAddrId,
@@ -287,6 +291,7 @@ function CheckoutPage() {
       });
     },
     onSuccess: async (created) => {
+      attemptRef.current = null;
       const paidTotal = requestOnly ? 0 : total;
       const newOrderId = String(created?._id ?? created?.id ?? "");
       const title = `دفع طلب من ${store?.name ?? "متجر"}`;
@@ -308,8 +313,23 @@ function CheckoutPage() {
 
 
       if (usingWallet && holdRef.current) {
-        await captureHold(holdRef.current, title);
-        holdRef.current = null;
+        try {
+          if (!newOrderId) throw new Error("Missing order");
+          await captureHold(holdRef.current);
+          const receipt = await api<{ data?: { paymentStatus?: string }; paymentStatus?: string }>(`/customer/orders/${encodeURIComponent(newOrderId)}`);
+          if ((receipt?.data?.paymentStatus ?? receipt?.paymentStatus) !== "paid") throw new Error("Order payment not confirmed");
+          holdRef.current = null;
+        } catch {
+          // The order exists and a capture might have gone through. Do not
+          // release the hold, re-submit the order, or show paid on uncertainty.
+          holdRef.current = null;
+          cartActions.clear();
+          promoActions.remove();
+          void qc.invalidateQueries({ queryKey: ["orders"] });
+          toast.error("الطلب اتسجل، لكن الخصم لسه قيد المراجعة. تابع طلبك وما تدفعش تاني.");
+          if (newOrderId) void nav({ to: "/order/$id", params: { id: newOrderId } });
+          return;
+        }
       }
 
       notifications.push({
@@ -356,28 +376,18 @@ function CheckoutPage() {
       }, 1200);
     },
     onError: async (error) => {
-      if (verification.handleError(error)) {
-        if (holdRef.current) { await releaseHold(holdRef.current); holdRef.current = null; }
+      const explicitlyRejected = error instanceof ApiError && [400, 401, 403, 422].includes(error.status);
+      if (verification.handleError(error) || explicitlyRejected) {
+        if (holdRef.current && await releaseHold(holdRef.current)) holdRef.current = null;
+        if (explicitlyRejected) attemptRef.current = null;
+        void walletQ.refetch();
         return;
       }
-      if (cart.prescription && !holdRef.current) return;
-      if (holdRef.current) {
-        await releaseHold(holdRef.current);
-        holdRef.current = null;
-      }
-      notifications.push({
-        kind: "payment",
-        status: "error",
-        title: "فشل الدفع",
-        body: "رجّعنا المبلغ المحجوز لرصيد AHO Pay، جرّب تاني.",
-        href: "/wallet",
-      });
-      requestEmailNotification({
-        event: "wallet_payment_failed",
-        amount: total,
-        status: "failed",
-      });
-      walletQ.refetch();
+      // A timeout can hide an order accepted upstream. Preserve the same
+      // attempt key and any hold; don't pretend money was returned.
+      toast.error("مقدرناش نأكد نتيجة الطلب. راجع طلباتك قبل محاولة دفع تانية.");
+      void qc.invalidateQueries({ queryKey: ["orders"] });
+      void walletQ.refetch();
     },
   });
 

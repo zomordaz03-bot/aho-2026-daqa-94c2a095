@@ -9,7 +9,8 @@ import { MaterialCommunityIcons } from "@/components/Icon";
 import { meQuery, walletQuery, walletTxQuery } from "@/lib/queries";
 import { formatEGP } from "@/lib/format";
 import { Skeleton } from "@/components/States";
-import { createWalletTopup, fetchPaymentStatus, claimPayment, type EasyKashMethod } from "@/lib/easykash";
+import { createWalletTopup, fetchPaymentStatus, settlePayment, type EasyKashMethod } from "@/lib/easykash";
+import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { ACCENT, BRAND, brandTint } from "@/lib/theme";
 import type { WalletTransaction } from "@/lib/types";
@@ -179,21 +180,30 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
   const [stage, setStage] = useState<"form" | "opening" | "waiting">("form");
   const [error, setError] = useState<string | null>(null);
   const ref = useRef(newPaymentRef()).current;
+  const checking = useRef(false);
+  const opening = useRef(false);
+  const finished = useRef(false);
   const amount = Math.round((Number(pounds) || 0) * 100);
 
   const check = async () => {
+    if (checking.current || opening.current || finished.current) return;
+    checking.current = true;
     try {
-      const { status } = await fetchPaymentStatus(ref);
-      if (status === "paid" || status === "claimed") {
-        claimPayment(ref).catch(() => {});
-        onDone(`اتضاف ${formatEGP(amount)} لمحفظتك ✅`);
+      const result = await checkPaymentSettlement({
+        reference: ref, purpose: "wallet_topup",
+        read: () => fetchPaymentStatus(ref), settle: () => settlePayment(ref),
+      });
+      if (result.state === "settled") {
+        finished.current = true;
+        onDone(`اتضاف ${formatEGP(result.amountPiasters)} لمحفظتك ✅`);
         onClose();
-      } else if (status === "failed") {
-        setStage("form");
-        setError("عملية الدفع لم تكتمل — جرّب تاني");
+      } else if (result.state === "review" || result.state === "failed") {
+        setError("مقدرناش نأكد الشحن. راجع تفاصيل العملية مع الدعم قبل ما تدفع تاني.");
       }
     } catch {
-      /* keep waiting */
+      // Retain the same reference while settlement is uncertain.
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -208,15 +218,19 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
   });
 
   const start = async () => {
+    if (opening.current || finished.current || stage !== "form" || amount < 1000 || amount > 2_000_000) return;
+    opening.current = true;
     setError(null);
     setStage("opening");
     try {
       const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref });
-      await Linking.openURL(redirectUrl);
       setStage("waiting");
-    } catch (e) {
-      setStage("form");
-      setError((e as Error).message || "تعذر إتمام الشحن، حاول مرة أخرى");
+      await Linking.openURL(redirectUrl);
+    } catch {
+      setStage("waiting");
+      setError("تعذر فتح صفحة الدفع. راجع حالة العملية قبل ما تبدأ شحن جديد.");
+    } finally {
+      opening.current = false;
     }
   };
 
@@ -236,6 +250,8 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
               <ActivityIndicator color={BRAND} size="large" />
               <Text style={{ fontWeight: "700", color: c.onSurface }}>مستنيين تأكيد الدفع من البوابة…</Text>
               <Text style={{ fontSize: 12, color: c.onSurfaceVariant, textAlign: "center" }}>بعد ما تخلص الدفع ارجع للتطبيق وهيتضاف الرصيد تلقائيًا.</Text>
+              {!!error && <Text style={{ color: c.error, textAlign: "center" }}>{error}</Text>}
+              <Text selectable style={{ color: c.onSurfaceVariant, textAlign: "center" }}>رقم العملية: {ref}</Text>
               <Pressable onPress={check} style={[styles.primaryBtn, { alignSelf: "stretch" }]}>
                 <Text style={styles.primaryText}>دفعت، اتأكد دلوقتي</Text>
               </Pressable>

@@ -33,7 +33,8 @@ const shape = (r: Row) => ({
   status: r.status,
   paymentMethod: r.payment_method,
   providerReference: r.provider_reference,
-  metadata: r.metadata ?? {},
+  metadata: Object.fromEntries(Object.entries(r.metadata ?? {}).filter(([k]) => !k.startsWith("settlement") && k !== "settledAt" && k !== "checkoutUrl")),
+  settled: r.status === "claimed" && typeof r.metadata?.["settledAt"] === "string",
 });
 
 export const Route = createFileRoute("/api/payments/easykash")({
@@ -41,7 +42,8 @@ export const Route = createFileRoute("/api/payments/easykash")({
     handlers: {
       // Status of one intent (used by the return page while it waits for the gateway).
       GET: async ({ request }) => {
-        const session = await customerSession(request);
+        const { paymentApiUrl } = await import("@/lib/payment-environment.server");
+        const session = await customerSession(request, paymentApiUrl());
         const user = session.user;
         if (!user) return json({ ok: false, error: session.status === 503 ? "الخدمة غير متاحة" : "غير مصرح" }, session.status);
 
@@ -78,23 +80,31 @@ export const Route = createFileRoute("/api/payments/easykash")({
       },
 
       POST: async ({ request }) => {
-        const session = await customerSession(request);
+        const { paymentApiUrl } = await import("@/lib/payment-environment.server");
+        const session = await customerSession(request, paymentApiUrl());
         const user = session.user;
         if (!user) return json({ ok: false, error: session.status === 503 ? "الخدمة غير متاحة" : "غير مصرح" }, session.status);
 
         const parsed = createSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return json({ ok: false, error: "بيانات الدفع غير صالحة" }, 400);
         const p = parsed.data;
+        if (p.purpose !== "plus_subscription" && process.env["EASYKASH_UPSTREAM_IDEMPOTENCY_VERIFIED"] !== "true") {
+          return json({ ok: false, error: "الدفع الإلكتروني غير متاح مؤقتًا" }, 503);
+        }
         let terms: ReturnType<typeof paymentTerms>;
         try {
           const order = p.purpose === "order" && p.metadata?.orderId
-            ? await ownedOrder(request, user.id, p.metadata.orderId) : null;
+            ? await ownedOrder(request, user.id, p.metadata.orderId, paymentApiUrl()) : null;
           terms = paymentTerms(p, order ?? undefined);
         } catch { return json({ ok: false, error: "تعذر التحقق من قيمة الطلب أو الباقة" }, 409); }
 
         const reference =
           p.reference ?? `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
-        const redirectUrl = `${PAYMENT_RETURN_ORIGIN}/payment-result?ref=${encodeURIComponent(reference)}`;
+        const returnOrigin = process.env["AHO_PAYMENT_STAGING_RETURN_ORIGIN"] ?? PAYMENT_RETURN_ORIGIN;
+        const returnUrl = new URL("/payment-result", returnOrigin);
+        if (returnUrl.protocol !== "https:" || returnUrl.username || returnUrl.password) return json({ ok: false }, 503);
+        returnUrl.searchParams.set("ref", reference);
+        const redirectUrl = returnUrl.href;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { error: insertError } = await supabaseAdmin.from("payment_intents").insert({
@@ -106,7 +116,23 @@ export const Route = createFileRoute("/api/payments/easykash")({
           metadata: terms.metadata as never,
           redirect_url: redirectUrl,
         });
-        if (insertError) return json({ ok: false, error: "تعذر بدء عملية الدفع" }, 500);
+        if (insertError) {
+          // Retry an interrupted response without creating a second hosted page.
+          if (insertError.code === "23505" && p.reference) {
+            const { data: prior } = await supabaseAdmin.from("payment_intents")
+              .select(SELECT).eq("reference", reference).eq("external_user_id", user.id).maybeSingle();
+            const recorded = prior as Row | null;
+            const link = recorded?.metadata?.["checkoutUrl"];
+            if (recorded?.status === "pending" && recorded.purpose === p.purpose &&
+                recorded.payment_method === p.method && recorded.amount_piasters === terms.amount &&
+                Object.entries(terms.metadata).every(([key, value]) => recorded.metadata?.[key] === value) &&
+                recorded.provider_reference && typeof link === "string") {
+              return json({ ok: true, data: { reference, redirectUrl: link } });
+            }
+            return json({ ok: false, error: "العملية موجودة. راجع الحالة بنفس المرجع قبل المحاولة تاني" }, 409);
+          }
+          return json({ ok: false, error: "تعذر بدء عملية الدفع" }, 503);
+        }
 
         try {
           const { createEasyKashPayment } = await import("@/lib/easykash.server");
@@ -118,47 +144,93 @@ export const Route = createFileRoute("/api/payments/easykash")({
             customer: { name: user.name, email: user.email, mobile: user.phone },
           });
 
-          await supabaseAdmin
+          const { data: saved, error: saveError } = await supabaseAdmin
             .from("payment_intents")
             .update({
               provider_reference: result.providerReference,
+              metadata: { ...terms.metadata, checkoutUrl: result.redirectUrl } as never,
               updated_at: new Date().toISOString(),
             })
-            .eq("reference", reference);
+            .eq("reference", reference).eq("external_user_id", user.id).eq("status", "pending")
+            .select("reference").maybeSingle();
+          if (saveError || !saved || !result.providerReference) {
+            return json({ ok: false, error: "تعذر حفظ مرجع بوابة الدفع، لم يتم فتح صفحة الدفع" }, 503);
+          }
 
           return json({ ok: true, data: { reference, redirectUrl: result.redirectUrl } });
         } catch (e) {
           await supabaseAdmin
             .from("payment_intents")
             .update({ status: "failed", updated_at: new Date().toISOString() })
-            .eq("reference", reference);
+            .eq("reference", reference).eq("external_user_id", user.id).eq("status", "pending");
           const message = "تعذر فتح صفحة الدفع";
           return json({ ok: false, error: message }, 502);
         }
       },
 
-      // Consume a paid intent exactly once.
+      // Browser and native clients request settlement, not an early claim.
       PUT: async ({ request }) => {
-        const session = await customerSession(request);
+        const { paymentApiUrl } = await import("@/lib/payment-environment.server");
+        const session = await customerSession(request, paymentApiUrl());
         const user = session.user;
-        if (!user) return json({ ok: false, error: session.status === 503 ? "الخدمة غير متاحة" : "غير مصرح" }, session.status);
-
+        const authorization = request.headers.get("authorization");
+        if (!user || !authorization) return json({ ok: false, error: "تعذر التحقق من الجلسة" }, user ? 401 : session.status);
         const parsed = claimSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return json({ ok: false, error: "طلب غير صالح" }, 400);
-
+        const ref = parsed.data.reference;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data, error } = await supabaseAdmin
-          .from("payment_intents")
-          .update({ status: "claimed", updated_at: new Date().toISOString() })
-          .eq("reference", parsed.data.reference)
-          .eq("external_user_id", user.id)
-          .eq("status", "paid")
-          .select(SELECT)
-          .maybeSingle();
-
-        if (error) return json({ ok: false, error: "تعذر تأكيد الدفع" }, 500);
-        if (!data) return json({ ok: false, error: "تم تنفيذ العملية بالفعل" }, 409);
-        return json({ ok: true, data: shape(data as Row) });
+        const { applyPaymentEffect, settlePayment } = await import("@/lib/payment-settlement.server");
+        const clean = (r: Row) => Object.fromEntries(Object.entries(r.metadata ?? {}).filter(([k]) => !k.startsWith("settlement") && k !== "settledAt"));
+        let revision = "";
+        try {
+          const result = await settlePayment({
+            async read() {
+              const { data, error } = await supabaseAdmin.from("payment_intents")
+                .select(`${SELECT},updated_at`).eq("reference", ref).eq("external_user_id", user.id).maybeSingle();
+              if (error) throw error;
+              revision = data?.updated_at ?? "";
+              return data as Row | null;
+            },
+            async acquire(row, token, until) {
+              const write = supabaseAdmin.from("payment_intents").update({
+                metadata: { ...clean(row), settlementLease: token, settlementLeaseUntil: until } as never,
+                updated_at: new Date().toISOString(),
+              }).eq("reference", ref).eq("external_user_id", user.id).eq("status", "paid")
+                .eq("updated_at", revision);
+              const previous = row.metadata?.["settlementLease"];
+              const conditional = typeof previous === "string"
+                ? write.eq("metadata->>settlementLease", previous)
+                : write.is("metadata->>settlementLease", null);
+              const { data, error } = await conditional.select("reference").maybeSingle();
+              if (error) throw error;
+              return !!data;
+            },
+            async complete(row, token, at) {
+              const { data, error } = await supabaseAdmin.from("payment_intents").update({
+                status: "claimed", metadata: { ...clean(row), settledAt: at } as never, updated_at: at,
+              }).eq("reference", ref).eq("external_user_id", user.id).eq("status", "paid")
+                .eq("metadata->>settlementLease", token).select(SELECT).maybeSingle();
+              if (error) throw error;
+              return data as Row | null;
+            },
+            async release(row, token) {
+              const { error } = await supabaseAdmin.from("payment_intents").update({
+                metadata: clean(row) as never, updated_at: new Date().toISOString(),
+              }).eq("reference", ref).eq("external_user_id", user.id).eq("status", "paid")
+                .eq("metadata->>settlementLease", token);
+              if (error) throw error;
+            },
+          }, (row) => applyPaymentEffect(row, authorization, async () => {
+            const { data, error } = await supabaseAdmin.from("plus_subscriptions")
+              .select("provider_reference,status").eq("external_user_id", user.id).maybeSingle();
+            if (error) throw error;
+            return data?.status === "active" && data.provider_reference === ref;
+          }));
+          if (result.status === 200) return json({ ok: true, data: { ...shape(result.row), newlySettled: result.newlySettled } });
+          return json({ ok: false, error: result.status === 404 ? "عملية الدفع غير موجودة" : "تسوية الدفع لسه قيد التحقق" }, result.status);
+        } catch {
+          return json({ ok: false, error: "تسوية الدفع لسه قيد التحقق" }, 503);
+        }
       },
     },
   },

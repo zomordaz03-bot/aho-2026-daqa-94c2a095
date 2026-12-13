@@ -1,9 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   insert: vi.fn().mockResolvedValue({ error: null }),
   update: vi.fn(),
-  eq: vi.fn().mockResolvedValue({ error: null }),
+  select: vi.fn(),
   payment: vi.fn().mockResolvedValue({
     redirectUrl: "https://easykash.net/DirectPayV1/test",
     providerReference: "test-provider",
@@ -21,7 +21,13 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       insert: mocks.insert,
       update: (...args: unknown[]) => {
         mocks.update(...args);
-        return { eq: mocks.eq };
+        const chain = {
+          eq: () => chain,
+          select: mocks.select.mockReturnValue({
+            maybeSingle: async () => ({ data: { reference: "aho-test-123456" }, error: null }),
+          }),
+        };
+        return chain;
       },
     })),
   },
@@ -32,7 +38,8 @@ import { Route } from "../../routes/api/payments/easykash";
 
 type Handler = (input: { request: Request }) => Promise<Response>;
 const post = (Route as unknown as { server: { handlers: { POST: Handler } } }).server.handlers.POST;
-afterEach(() => vi.clearAllMocks());
+beforeEach(() => vi.stubEnv("EASYKASH_UPSTREAM_IDEMPOTENCY_VERIFIED", "true"));
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 it.each([
   "https://attacker.example/api/payments/easykash",
@@ -56,4 +63,14 @@ it.each([
   expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ redirect_url: expected }));
   expect(mocks.payment).toHaveBeenCalledWith(expect.objectContaining({ redirectUrl: expected }));
   expect(mocks.payment).toHaveBeenCalledTimes(1);
+});
+it("does not start a payment while upstream settlement is disabled", async () => {
+  vi.stubEnv("EASYKASH_UPSTREAM_IDEMPOTENCY_VERIFIED", "false");
+  const res = await post({ request: new Request("https://aho-server.online/api/payments/easykash", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer fixture" },
+    body: JSON.stringify({ purpose: "wallet_topup", amountPiasters: 1000, method: "card" }),
+  }) });
+  expect(res.status).toBe(503);
+  expect(mocks.payment).not.toHaveBeenCalled();
+  expect(mocks.insert).not.toHaveBeenCalled();
 });

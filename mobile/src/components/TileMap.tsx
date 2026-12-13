@@ -235,7 +235,7 @@ function TileMapBase({
 
   return (
     <View style={[styles.root, { height, backgroundColor: c.surfaceVariant }]} onLayout={onLayout} {...responder.panHandlers}>
-      <Text pointerEvents="none" style={styles.attribution}>© Mapbox © OpenStreetMap</Text>
+      <Text style={styles.attribution}>© Mapbox © OpenStreetMap</Text>
       {/* Layout is forced LTR so map pixels are never mirrored by the RTL UI. */}
       <View style={[StyleSheet.absoluteFill, { direction: "ltr", transform: [{ scale: pinch }] }]} pointerEvents="none">
         {tiles.map((t) => (
@@ -314,7 +314,7 @@ export const TileMap = memo(TileMapBase);
 
 const styles = StyleSheet.create({
   tileMessage: { position: "absolute", top: 12, alignSelf: "center", zIndex: 4, borderRadius: 8, padding: 8, alignItems: "center", flexDirection: "row", gap: 8 },
-  attribution: { position: "absolute", bottom: 4, left: 6, zIndex: 3, fontSize: 9, color: "#334155", backgroundColor: "rgba(255,255,255,0.75)", paddingHorizontal: 4, borderRadius: 4 },
+  attribution: { pointerEvents: "none", position: "absolute", bottom: 4, left: 6, zIndex: 3, fontSize: 9, color: "#334155", backgroundColor: "rgba(255,255,255,0.75)", paddingHorizontal: 4, borderRadius: 4 },
   root: { width: "100%", overflow: "hidden" },
   marker: {
     position: "absolute",

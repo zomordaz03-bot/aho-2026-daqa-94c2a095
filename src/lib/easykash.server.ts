@@ -80,6 +80,8 @@ export async function createEasyKashPayment(
       Accept: "application/json",
       Authorization: apiKey,
     },
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify(body),
   });
 
@@ -98,11 +100,17 @@ export async function createEasyKashPayment(
     throw new Error(message);
   }
 
+  const hosted = new URL(url);
+  if (hosted.protocol !== "https:" || hosted.username || hosted.password || hosted.port ||
+      !["easykash.net", "www.easykash.net"].includes(hosted.hostname) ||
+      !/^\/DirectPayV1\/[A-Za-z0-9_-]+\/?$/i.test(hosted.pathname)) {
+    throw new Error("Invalid hosted checkout URL");
+  }
   const providerReference = (data["easykashRef"] ??
     data["EasykashRef"] ??
     data["referenceCode"] ??
     // DirectPayV1 only returns the hosted URL; its last segment is the gateway ref.
-    url.split("/").filter(Boolean).pop() ??
+    hosted.pathname.split("/").filter(Boolean).pop() ??
     null) as string | null;
 
   return { redirectUrl: url, providerReference: providerReference ? String(providerReference) : null };

@@ -5,15 +5,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@/components/Icon";
-import { claimPayment, createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
-import { plusApi, PLUS_PRICES } from "@/lib/plus";
+import { settlePayment, createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
+import { checkPaymentSettlement } from "@/lib/payment-settlement";
+import { PLUS_PRICES } from "@/lib/plus";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { formatEGP } from "@/lib/format";
 import { BRAND, brandTint } from "@/lib/theme";
 import { ACCENT, ACCENT_ON } from "@/lib/brand-colors";
 import { BigTitle, PageHeader } from "@/components/CheckoutUI";
 
-type Stage = "choose" | "opening" | "waiting" | "failed";
+type Stage = "choose" | "opening" | "waiting" | "review" | "failed";
 
 const METHODS: { id: EasyKashMethod; title: string; subtitle: string; icon: string }[] = [
   { id: "card", title: "بطاقة بنكية", subtitle: "فيزا / ماستركارد / ميزة", icon: "credit-card-outline" },
@@ -44,45 +45,48 @@ export default function Payment() {
   const [toast, setToast] = useState<string | null>(null);
   const gatewayUrl = useRef<string | null>(null);
   const finished = useRef(false);
+  const checkingPayment = useRef(false);
+  const opening = useRef(false);
 
-  const done = useCallback(async () => {
+  const done = useCallback((confirmedAmount: number) => {
     if (finished.current) return;
+    finished.current = true;
     if (isPlus) {
-      const subscription = await plusApi.get();
-      if (subscription?.status !== "active") return;
-      await qc.invalidateQueries({ queryKey: ["plus"] });
-      finished.current = true;
-      claimPayment(reference).catch(() => {});
+      void qc.invalidateQueries({ queryKey: ["plus"] });
       router.replace("/aho-plus");
       return;
     }
-    finished.current = true;
-    claimPayment(reference).catch(() => {});
-    await qc.invalidateQueries({ queryKey: ["orders"] });
-    router.replace({ pathname: "/order-success", params: { orderId, amount: String(amount), method: "card", pickup: params.pickup ?? "" } });
-  }, [amount, isPlus, orderId, params.pickup, qc, reference, router]);
+    void qc.invalidateQueries({ queryKey: ["orders"] });
+    router.replace({ pathname: "/order-success", params: { orderId, amount: String(confirmedAmount), method: "card", pickup: params.pickup ?? "" } });
+  }, [isPlus, orderId, params.pickup, qc, router]);
 
-  const check = useCallback(
-    async (manual = false) => {
-      if (!gatewayUrl.current || finished.current) return;
-      setChecking(true);
-      try {
-        const { status } = await fetchPaymentStatus(reference);
-        if (status === "paid" || status === "claimed") return void (await done());
-        if (status === "failed") {
-          setStage("failed");
-          setToast("عملية الدفع لم تكتمل — جرّب تاني أو اختار وسيلة أخرى");
-        } else if (manual) {
-          setToast("لسه مستنيين تأكيد البوابة… لو دفعت استنى ثواني وجرّب تاني");
-        }
-      } catch (e) {
-        if (manual) setToast((e as Error).message);
-      } finally {
-        setChecking(false);
+  const check = useCallback(async (manual = false) => {
+    if ((!gatewayUrl.current && !params.reference && !manual) ||
+        finished.current || checkingPayment.current || opening.current) return;
+    checkingPayment.current = true;
+    setChecking(true);
+    try {
+      const result = await checkPaymentSettlement({
+        reference, purpose: isPlus ? "plus_subscription" : "order", orderId: isPlus ? undefined : orderId,
+        read: () => fetchPaymentStatus(reference), settle: () => settlePayment(reference),
+      });
+      if (result.state === "settled") return done(result.amountPiasters);
+      if (result.state === "review") {
+        setStage("review");
+        setToast("الدفع محتاج مراجعة. ما تدفعش تاني وتواصل مع الدعم برقم العملية.");
+      } else if (result.state === "failed") {
+        setStage("failed");
+        setToast("الدفع لم يكتمل. لو المبلغ اتخصم، راجع الدعم قبل ما تحاول تاني.");
+      } else if (manual) {
+        setToast("الدفع لسه قيد التحقق. ما تبدأش دفعة جديدة.");
       }
-    },
-    [done, reference],
-  );
+    } catch {
+      if (manual) setToast("تعذر تأكيد حالة الدفع دلوقتي. جرّب تراجع الحالة بنفس المرجع.");
+    } finally {
+      checkingPayment.current = false;
+      setChecking(false);
+    }
+  }, [done, isPlus, orderId, params.reference, reference]);
 
   // Back from the browser → check right away, then keep polling while waiting.
   useEffect(() => {
@@ -99,22 +103,26 @@ export default function Payment() {
 
   const pay = async () => {
     if (!orderId && !isPlus) return setToast("رقم الطلب غير موجود");
+    if (opening.current || checkingPayment.current || finished.current || stage !== "choose") return;
+    opening.current = true;
     try {
       setStage("opening");
       if (!gatewayUrl.current) {
         const res = isPlus ? await createPlusPayment({ plan, cycle, method, reference }) : await createOrderPayment({ orderId, amountPiasters: amount, method, reference });
         gatewayUrl.current = res.redirectUrl;
       }
-      await Linking.openURL(gatewayUrl.current);
       setStage("waiting");
+      await Linking.openURL(gatewayUrl.current);
     } catch (e) {
-      setStage(gatewayUrl.current ? "waiting" : "choose");
-      setToast((e as Error).message || "تعذر فتح صفحة الدفع");
+      setStage("waiting");
+      setToast("تعذر فتح صفحة الدفع. راجع الحالة قبل أي محاولة جديدة.");
+    } finally {
+      opening.current = false;
     }
   };
 
   const later = () => isPlus ? router.replace("/aho-plus") : orderId ? router.replace(`/order/${orderId}`) : router.replace("/(tabs)/orders");
-  const locked = Boolean(gatewayUrl.current);
+  const locked = stage !== "choose";
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={["bottom"]}>
@@ -179,7 +187,7 @@ export default function Payment() {
 
         <Pressable
           onPress={pay}
-          disabled={stage === "opening"}
+          disabled={locked}
           style={[styles.primary, { opacity: stage === "opening" ? 0.6 : 1 }]}
           accessibilityRole="button"
         >
@@ -187,17 +195,18 @@ export default function Payment() {
             <ActivityIndicator color={ACCENT_ON} />
           ) : (
             <Text style={styles.primaryText}>
-              {stage === "waiting" || stage === "failed" ? "افتح صفحة الدفع تاني" : `ادفع الآن · ${formatEGP(amount)}`}
+              {locked ? "راجع حالة الدفع" : `ادفع الآن · ${formatEGP(amount)}`}
             </Text>
           )}
         </Pressable>
 
-        {locked && (
+        {(locked || params.reference) && (
           <Pressable onPress={() => check(true)} disabled={checking} style={[styles.outline, { borderColor: c.outlineVariant }]} accessibilityRole="button">
             {checking ? <ActivityIndicator size="small" color={BRAND} /> : <Text style={{ fontWeight: "700", color: c.onSurface }}>دفعت؟ تأكيد الدفع</Text>}
           </Pressable>
         )}
 
+        {locked && <Text selectable style={{ textAlign: "center", color: c.onSurfaceVariant }}>رقم العملية: {reference}</Text>}
         <Pressable onPress={later} style={{ alignItems: "center", paddingVertical: 12 }} accessibilityRole="button">
           <Text style={{ color: c.onSurfaceVariant, fontSize: 13, fontWeight: "700" }}>{isPlus ? "رجوع للاشتراك" : "ادفع لاحقًا وتابع الطلب"}</Text>
         </Pressable>

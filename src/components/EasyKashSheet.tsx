@@ -1,5 +1,5 @@
 // اختيار وسيلة الدفع ثم التحويل لصفحة الدفع الآمنة (EasyKash).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CreditCard, Smartphone, Store, ShieldCheck, Loader2, X } from "lucide-react";
 import { formatEGP } from "@/lib/format";
 import {
@@ -34,15 +34,21 @@ export function EasyKashSheet({
 }) {
   const [method, setMethod] = useState<EasyKashMethod>("mobile_wallet");
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
+  const paymentRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pay = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    paymentRef.current ??= reference ?? `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
     setLoading(true);
     setError(null);
     try {
-      await startEasyKashPayment({ purpose, amountPiasters: amount, method, metadata, reference });
+      await startEasyKashPayment({ purpose, amountPiasters: amount, method, metadata, reference: paymentRef.current });
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر فتح صفحة الدفع");
+      submitting.current = false;
       setLoading(false);
     }
   };

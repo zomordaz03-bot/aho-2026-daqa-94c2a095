@@ -1,0 +1,41 @@
+# AHO payment settlement — staging and release gate
+
+The EasyKash callback confirms a charge, not delivery of its effect. Web,
+Android and iOS now treat only the bridge's explicit settled receipt as success.
+The bridge checks the signed-in owner, persists a short lease, and marks the
+intent settled after an authoritative order or wallet result. The mobile resume
+worker and web foreground watcher recover paid intents with the same reference.
+Legacy claimed rows have no positive receipt; reconcile them manually against
+the gateway and upstream ledger. Do not bulk reset or replay them.
+
+## Before enabling or merging
+
+1. Use an isolated AHO API/database, a separately isolated Supabase project,
+   dedicated EasyKash test credentials and callback, and test accounts/orders.
+   Set `AHO_PAYMENT_STAGING_API_URL` and `AHO_PAYMENT_STAGING_RETURN_ORIGIN` on the
+   staging bridge. Never point staging at live users or use live credentials.
+   The native staging build must explicitly target the isolated bridge using
+   its staging configuration; the checked-in app targets the existing bridge.
+2. With test credentials, confirm callback authenticity, amount, currency,
+   reference and state transitions using signed/test provider evidence. Compare
+   both wallet and order downstream contracts with actual responses. Confirm
+   Drizzle 0007 and the verified Plus trigger are active.
+3. Prove durable idempotency of the authoritative order-pay and wallet-topup
+   writes including two simultaneous calls and a reply lost after commit. The
+   bridge cannot make two separate databases atomic. Confirm exactly one
+   order-payment effect or wallet ledger entry, with the same reference.
+4. Set `EASYKASH_UPSTREAM_IDEMPOTENCY_VERIFIED=true` **only in the verified
+   environment**. Otherwise the bridge will not start new order/wallet EasyKash
+   sessions or apply those outstanding effects. An old unverified claim always
+   stays in review. Staging and production must be verified independently.
+5. Exercise success, cancel, decline, kiosk delay, invalid and duplicate callbacks,
+   return URL, loss/reconnect after provider confirmation, multiple tabs, app kill
+   and resume, account switch, and wallet/order ledger read-back. Use real
+   Android and iOS test devices as well as web. Check existing paid/claimed
+   orders separately. Release the bridge and clients in coordination; old cached
+   clients can interpret a gateway-only state incorrectly.
+6. Do not merge or publish from an unverified sandbox. Preserve pending intents
+   on rollback and reconcile by reference; never reset them blindly.
+
+Local mocked tests validate application transitions and serialization, not the
+payment provider or deployment. Expo exports are bundles, not device tests.

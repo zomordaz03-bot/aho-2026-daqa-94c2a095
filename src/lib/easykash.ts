@@ -11,6 +11,8 @@ export type PaymentIntent = {
   paymentMethod: string | null;
   providerReference: string | null;
   metadata: Record<string, unknown>;
+  settled?: boolean;
+  newlySettled?: boolean;
 };
 
 const AUTH_STORAGE_KEY = "aho_auth_tokens";
@@ -73,8 +75,8 @@ export function fetchIntent(reference: string) {
   return call<PaymentIntent>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
 }
 
-/** Marks a paid intent as consumed so the effect is applied only once. */
-export function claimIntent(reference: string) {
+/** Ask the bridge to finish settlement and return its authoritative receipt. */
+export function settleIntent(reference: string) {
   return call<PaymentIntent>("/api/payments/easykash", {
     method: "PUT",
     body: JSON.stringify({ reference }),

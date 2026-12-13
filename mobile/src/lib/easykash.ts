@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { PaymentState } from "./payment-settlement";
 
 /**
  * EasyKash hosted checkout, shared with the website: the AHO web server
@@ -30,11 +31,11 @@ export function createOrderPayment(input: {
 }
 
 export function fetchPaymentStatus(reference: string) {
-  return call<{ status: IntentStatus }>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
+  return call<PaymentState>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
 }
 
-export function claimPayment(reference: string) {
-  return call<{ status: IntentStatus }>("/api/payments/easykash", {
+export function settlePayment(reference: string) {
+  return call<PaymentState>("/api/payments/easykash", {
     method: "PUT",
     body: JSON.stringify({ reference }),
   });
@@ -59,4 +60,8 @@ export function createPlusPayment(input: { plan: "single" | "family"; cycle: "mo
     method: "POST", body: JSON.stringify({ purpose: "plus_subscription", method: input.method,
       reference: input.reference, metadata: { plan: input.plan, cycle: input.cycle } }),
   });
+}
+
+export function fetchPendingPayments() {
+  return call<PaymentState[]>("/api/payments/easykash?pending=1");
 }
