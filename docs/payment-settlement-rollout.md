@@ -39,3 +39,32 @@ the gateway and upstream ledger. Do not bulk reset or replay them.
 
 Local mocked tests validate application transitions and serialization, not the
 payment provider or deployment. Expo exports are bundles, not device tests.
+
+## Run the isolated AHO Payment Lab
+
+Install the repository's locked dependencies and run:
+
+```sh
+bun --no-env-file qa/payment-lab.ts --verify
+bun --no-env-file qa/payment-lab.ts
+```
+
+The first command runs a matrix over a real loopback HTTP server. It exercises
+the production settlement functions, the web receipt interpreter and the
+shared Android/iOS payment adapter, with an in-memory ledger and injected
+provider/downstream responses. The second prints a loopback URL for an
+interactive browser demo. It never connects to the EasyKash API, does not
+collect card data, and does not use customer accounts or a live database.
+Restart it to reset fixtures. Don't expose its port publicly.
+
+The matrix covers order, top-up, and Plus success; pending or declined
+payments; amount mismatch; duplicate callbacks; cross-account isolation;
+concurrent attempts; and lost responses after commit for wallet/order.
+The Android/iOS rows both run the common app payment logic. They are not
+emulator, APK/IPA, browser-return, or physical-device results.
+
+Real device/merchant acceptance still requires the isolated AHO/Supabase
+project and a provider-approved **test** merchant configuration. After those
+are available, create non-store builds pointing only at the test bridge;
+validate actual browser return, background/restart, network changes, Arabic
+and English states, and ledger reconciliation before any release.
