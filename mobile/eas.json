@@ -63,6 +63,22 @@
         "GOOGLE_WEB_CLIENT_ID": "298635346313-l58bqva66c6l0tnjcckdn8hiq3kp8j7o.apps.googleusercontent.com",
         "GOOGLE_IOS_CLIENT_ID": "298635346313-st6lcb5cbau2dvgb0ic08a59mru407de.apps.googleusercontent.com"
       }
+    },
+    "social-qa": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "ios": {
+        "simulator": false,
+        "resourceClass": "m-medium",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "AHO_BUILD_VARIANT": "social-qa"
+      }
     }
   },
   "submit": {

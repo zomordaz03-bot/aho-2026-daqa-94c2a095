@@ -13,6 +13,7 @@ export function setCrashScreen(s: string) {
 }
 
 export function reportCrash(err: unknown, isFatal = false) {
+  if (Constants.expoConfig?.extra?.buildVariant === "social-qa") return;
   if (sent++ > 20) return;
   const e = err instanceof Error ? err : new Error(String(err));
   fetch(ENDPOINT, {
