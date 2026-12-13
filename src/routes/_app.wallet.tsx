@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { EasyKashSheet } from "@/components/EasyKashSheet";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useMe } from "@/lib/auth";
 import { formatEGP } from "@/lib/format";
@@ -10,7 +10,6 @@ import {
   fetchWalletTransactions,
   filterTransactions,
   isCredit,
-  topUpWallet,
   txStatusLabel,
   txTypeLabel,
   availableBalance,
@@ -26,15 +25,13 @@ import {
   Gift,
   CreditCard,
   ShieldCheck,
-  Loader2,
-  CheckCircle2,
   X,
   RefreshCw,
   Bell,
   Lock,
   ChevronLeft,
 } from "lucide-react";
-import { notifications, requestEmailNotification } from "@/lib/notifications";
+import { notifications } from "@/lib/notifications";
 
 export const Route = createFileRoute("/_app/wallet")({
   head: () => ({
@@ -340,43 +337,14 @@ function WalletPage() {
 }
 
 function TopUpSheet({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
   const [pounds, setPounds] = useState("");
-  const [done, setDone] = useState<number | null>(null);
   const [gateway, setGateway] = useState(false);
 
   const amount = Math.round((Number(pounds) || 0) * 100);
 
-  const topup = useMutation({
-    mutationFn: () => topUpWallet(amount),
-    onSuccess: (w) => {
-      setDone(w.balance);
-      qc.invalidateQueries({ queryKey: ["wallet"] });
-      qc.invalidateQueries({ queryKey: ["wallet-transactions"] });
-      notifications.push({
-        kind: "wallet",
-        status: "success",
-        title: "تم شحن رصيد AHO Pay",
-        body: `اتضاف ${formatEGP(amount)} لمحفظتك`,
-        href: "/wallet",
-      });
-      requestEmailNotification({ event: "wallet_topup_succeeded", amount, status: "completed" });
-    },
-    onError: () => {
-      notifications.push({
-        kind: "wallet",
-        status: "error",
-        title: "فشل شحن الرصيد",
-        body: "مقدرناش نكمل عملية الشحن، جرّب تاني.",
-        href: "/wallet",
-      });
-      requestEmailNotification({ event: "wallet_topup_failed", amount, status: "failed" });
-    },
-  });
-
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-      <div className="w-full max-w-md rounded-t-3xl bg-background p-5 sm:rounded-3xl">
+      <div className="w-full max-h-[calc(100dvh-env(safe-area-inset-top))] max-w-md overflow-y-auto rounded-t-3xl bg-background p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-black">شحن رصيد AHO Pay</h3>
           <button onClick={onClose} aria-label="إغلاق" className="p-1">
@@ -384,65 +352,45 @@ function TopUpSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {done !== null ? (
-          <div className="py-6 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
-            <p className="mt-3 text-sm font-bold">تم شحن الرصيد بنجاح</p>
-            <p className="mt-1 text-xs text-muted-foreground">رصيدك الحالي {formatEGP(done)}</p>
+        <label className="text-xs font-bold text-muted-foreground">المبلغ بالجنيه</label>
+        <div className="mt-1 flex items-center gap-2 rounded-xl border border-border bg-card px-3">
+          <input
+            inputMode="decimal"
+            value={pounds}
+            onChange={(e) => setPounds(e.target.value.replace(/[^\d.]/g, ""))}
+            placeholder="0.00"
+            className="h-12 flex-1 bg-transparent text-lg font-black focus:outline-none"
+          />
+          <span className="text-sm font-bold text-muted-foreground">ج.م</span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {QUICK_AMOUNTS.map((a) => (
             <button
-              onClick={onClose}
-              className="mt-5 h-11 w-full rounded-xl bg-[var(--brand)] font-bold text-white"
+              key={a}
+              onClick={() => setPounds(String(a))}
+              className="h-9 rounded-full border border-border px-4 text-xs font-bold"
             >
-              تمام
+              {a} ج.م
             </button>
-          </div>
-        ) : (
-          <>
-            <label className="text-xs font-bold text-muted-foreground">المبلغ بالجنيه</label>
-            <div className="mt-1 flex items-center gap-2 rounded-xl border border-border bg-card px-3">
-              <input
-                inputMode="decimal"
-                value={pounds}
-                onChange={(e) => setPounds(e.target.value.replace(/[^\d.]/g, ""))}
-                placeholder="0.00"
-                className="h-12 flex-1 bg-transparent text-lg font-black focus:outline-none"
-              />
-              <span className="text-sm font-bold text-muted-foreground">ج.م</span>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {QUICK_AMOUNTS.map((a) => (
-                <button
-                  key={a}
-                  onClick={() => setPounds(String(a))}
-                  className="h-9 rounded-full border border-border px-4 text-xs font-bold"
-                >
-                  {a} ج.م
-                </button>
-              ))}
-            </div>
-            {topup.isError && (
-              <p className="mt-3 text-xs text-destructive">تعذر إتمام الشحن، حاول مرة أخرى</p>
-            )}
-            <button
-              disabled={amount < 1000 || topup.isPending}
-              onClick={() => setGateway(true)}
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] font-bold text-white shadow-brand disabled:opacity-50"
-            >
-              {topup.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {amount > 0 ? `اشحن ${formatEGP(amount)}` : "اشحن الآن"}
-            </button>
-            <p className="mt-2 text-center text-[11px] text-muted-foreground">
-              الحد الأدنى للشحن 10 ج.م · الدفع عبر بطاقة أو محفظة موبايل أو فوري
-            </p>
-            {gateway && (
-              <EasyKashSheet
-                amount={amount}
-                purpose="wallet_topup"
-                title="شحن رصيد AHO Pay"
-                onClose={() => setGateway(false)}
-              />
-            )}
-          </>
+          ))}
+        </div>
+        <button
+          disabled={amount < 1000 || amount > 2_000_000}
+          onClick={() => setGateway(true)}
+          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] font-bold text-white shadow-brand disabled:opacity-50"
+        >
+          {amount > 0 ? `اشحن ${formatEGP(amount)}` : "اشحن الآن"}
+        </button>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          الحد الأدنى للشحن 10 ج.م · الدفع عبر بطاقة أو محفظة موبايل أو فوري
+        </p>
+        {gateway && (
+          <EasyKashSheet
+            amount={amount}
+            purpose="wallet_topup"
+            title="شحن رصيد AHO Pay"
+            onClose={() => setGateway(false)}
+          />
         )}
       </div>
     </div>

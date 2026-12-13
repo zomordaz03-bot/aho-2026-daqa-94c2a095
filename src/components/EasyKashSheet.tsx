@@ -49,7 +49,7 @@ export function EasyKashSheet({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center">
-      <div className="w-full max-w-md rounded-t-3xl bg-background p-5 sm:rounded-3xl">
+      <div className="w-full max-h-[calc(100dvh-env(safe-area-inset-top))] max-w-md overflow-y-auto rounded-t-3xl bg-background p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-base font-black">{title}</h3>
           <button onClick={onClose} aria-label="إغلاق" className="p-1" disabled={loading}>

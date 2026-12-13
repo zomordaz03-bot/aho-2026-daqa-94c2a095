@@ -498,7 +498,6 @@ export const EN: Record<string, string> = {
  "المبلغ بالجنيه": "Amount in EGP",
  "المتاجر": "Stores",
  "المتاح فقط": "Available only",
- "المتجر": "Store",
  "المتجر أكّد طلبك": "Store confirmed your order",
  "المتجر التاني": "The other store",
  "المتجر بيجهز طلبك": "Store is preparing your order",

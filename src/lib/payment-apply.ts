@@ -1,36 +1,12 @@
-// تطبيق نتيجة عملية دفع ناجحة (شحن محفظة / اشتراك / دفع طلب) مرة واحدة فقط.
-import { api } from "@/lib/api";
 import { claimIntent, fetchPendingIntents, type PaymentIntent } from "@/lib/easykash";
-import { topUpWallet } from "@/lib/wallet";
-import { plusApi } from "@/lib/plus";
 
 export async function applyIntent(intent: PaymentIntent): Promise<string> {
-  const meta = intent.metadata ?? {};
-
-  if (intent.purpose === "wallet_topup") {
-    await topUpWallet(intent.amountPiasters, "easykash", intent.reference);
-    return "تم شحن رصيد AHO Pay";
+  const settled = await claimIntent(intent.reference);
+  if (settled.status !== "claimed" || settled.reference !== intent.reference) {
+    throw new Error("تأكيد الدفع قيد المعالجة");
   }
-
-  if (intent.purpose === "plus_subscription") {
-    const subscription = await plusApi.get();
-    if (!subscription || subscription.status !== "active") throw new Error("تأكيد الاشتراك قيد المعالجة");
-    return "تم تفعيل اشتراك AHO Plus";
-  }
-
-  const orderId = meta["orderId"] ? String(meta["orderId"]) : null;
-  if (orderId) {
-    // عقد الباك اند: { paymentRef, method } — card | wallet | kiosk | cash
-    const method =
-      intent.paymentMethod === "mobile_wallet"
-        ? "wallet"
-        : (intent.paymentMethod ?? "card");
-    await api(`/customer/orders/${orderId}/pay`, {
-      method: "POST",
-      headers: { "Idempotency-Key": `pay-${orderId}` },
-      body: JSON.stringify({ paymentRef: intent.reference, method }),
-    });
-  }
+  if (settled.purpose === "wallet_topup") return "تم شحن رصيد AHO Pay";
+  if (settled.purpose === "plus_subscription") return "تم تفعيل اشتراك AHO Plus";
   return "تم دفع طلبك بنجاح";
 }
 
@@ -44,10 +20,8 @@ export async function settlePendingPayments(): Promise<
   const pending = await fetchPendingIntents().catch(() => []);
   const done: { reference: string; text: string; intent: PaymentIntent }[] = [];
   for (const intent of pending) {
-    const claimed = await claimIntent(intent.reference).catch(() => null);
-    if (!claimed) continue; // اتطبّقت قبل كده من تبويب تاني
-    const text = await applyIntent(claimed).catch(() => null);
-    if (text) done.push({ reference: claimed.reference, text, intent: claimed });
+    const text = await applyIntent(intent).catch(() => null);
+    if (text) done.push({ reference: intent.reference, text, intent });
   }
   return done;
 }

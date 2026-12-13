@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { customerSession, ownedOrder } from "@/lib/customer-session";
-import { PAYMENT_RETURN_ORIGIN } from "@/lib/backend-config";
+import { PAYMENT_RETURN_ORIGIN, PRODUCTION_API_URL } from "@/lib/backend-config";
 import { paymentSchema as createSchema, paymentTerms } from "@/lib/security-policy";
 
 const json = (data: unknown, status = 200) =>
@@ -35,6 +35,39 @@ const shape = (r: Row) => ({
   providerReference: r.provider_reference,
   metadata: r.metadata ?? {},
 });
+
+// A timeout can follow a successful upstream write. Replay the same key and payload.
+async function confirmPayment(request: Request, intent: Pick<Row, "purpose" | "reference" | "amount_piasters" | "payment_method">, orderId: unknown) {
+  const wallet = intent.purpose === "wallet_topup";
+  if (!wallet && (intent.purpose !== "order" || typeof orderId !== "string" || !/^[A-Za-z0-9_-]{6,64}$/.test(orderId))) return false;
+  const path = wallet ? "/customer/wallet/topup" : `/customer/orders/${orderId}/pay`;
+  const method = intent.payment_method === "mobile_wallet" ? "wallet" : intent.payment_method ?? "card";
+  const body = wallet
+    ? { amount: intent.amount_piasters, method: "easykash", paymentRef: intent.reference }
+    : { method, paymentRef: intent.reference };
+  const headers = new Headers({
+    authorization: request.headers.get("authorization") ?? "",
+    "Content-Type": "application/json",
+    "Idempotency-Key": wallet ? `topup-${intent.reference}` : `pay-${orderId}`,
+  });
+  const device = request.headers.get("x-device-id");
+  if (device) headers.set("X-Device-Id", device);
+  const response = await fetch(PRODUCTION_API_URL + path, {
+    method: "POST", headers, body: JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok || response.status === 202) return false;
+  const result = await response.json();
+  if (result?.ok === false) return false;
+  const data = result?.data ?? result;
+  if (data?.paymentRef && data.paymentRef !== intent.reference) return false;
+  if (wallet) {
+    if (data?.status && data.status !== "completed") return false;
+    return Number.isSafeInteger(data?.wallet?.balance ?? data?.balance) || data?.status === "completed";
+  }
+  const order = data?.order ?? data;
+  return order?.paymentStatus === "paid" && (order._id ?? order.id) === orderId &&
+    (!order.paymentRef || order.paymentRef === intent.reference);
+}
 
 export const Route = createFileRoute("/api/payments/easykash")({
   server: {
@@ -147,17 +180,43 @@ export const Route = createFileRoute("/api/payments/easykash")({
         if (!parsed.success) return json({ ok: false, error: "طلب غير صالح" }, 400);
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data, error } = await supabaseAdmin
-          .from("payment_intents")
-          .update({ status: "claimed", updated_at: new Date().toISOString() })
-          .eq("reference", parsed.data.reference)
-          .eq("external_user_id", user.id)
-          .eq("status", "paid")
-          .select(SELECT)
-          .maybeSingle();
+        const reference = parsed.data.reference;
+        const { data: intent, error: readError } = await supabaseAdmin.from("payment_intents")
+          .select("reference,purpose,amount_piasters,status,payment_method,metadata,updated_at")
+          .eq("reference", reference).eq("external_user_id", user.id).maybeSingle();
+        if (readError) return json({ ok: false, error: "تعذر قراءة حالة الدفع" }, 503);
+        if (!intent || intent.status !== "paid") return json({ ok: false, error: "راجع حالة الدفع" }, 409);
 
-        if (error) return json({ ok: false, error: "تعذر تأكيد الدفع" }, 500);
-        if (!data) return json({ ok: false, error: "تم تنفيذ العملية بالفعل" }, 409);
+        // Reserve this attempt without removing the payment from the retry queue.
+        const { settlingUntil, ...metadata } = z.record(z.string(), z.json()).parse(intent.metadata ?? {});
+        const waiting = () => json({ ok: false, error: "تأكيد الدفع قيد المعالجة" }, 409);
+        if (Number(settlingUntil) > Date.now()) return waiting();
+        const attempt = new Date(Math.max(Date.now(), Date.parse(intent.updated_at) + 1)).toISOString();
+        const { data: reserved, error: lockError } = await supabaseAdmin.from("payment_intents")
+          .update({ updated_at: attempt, metadata: { ...metadata, settlingUntil: Date.now() + 30000 } })
+          .eq("reference", reference).eq("external_user_id", user.id)
+          .eq("status", "paid").eq("updated_at", intent.updated_at).select("reference").maybeSingle();
+        if (lockError || !reserved) return waiting();
+
+        if (intent.purpose === "plus_subscription") {
+          const { data: active } = await supabaseAdmin.from("plus_subscriptions")
+            .select("current_period_end").eq("external_user_id", user.id)
+            .eq("provider_reference", reference).eq("status", "active").maybeSingle();
+          if (!active || !(Date.parse(active.current_period_end ?? "") > Date.now())) return waiting();
+        } else {
+          try {
+            const settled = await confirmPayment(request, intent, metadata.orderId);
+            if (!settled) return waiting();
+          } catch {
+            return waiting();
+          }
+        }
+
+        const { data, error } = await supabaseAdmin.from("payment_intents")
+          .update({ status: "claimed", metadata, updated_at: new Date().toISOString() })
+          .eq("reference", reference).eq("external_user_id", user.id)
+          .eq("status", "paid").eq("updated_at", attempt).select(SELECT).maybeSingle();
+        if (error || !data) return waiting();
         return json({ ok: true, data: shape(data as Row) });
       },
     },

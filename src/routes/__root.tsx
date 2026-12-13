@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -147,6 +148,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <Toaster
+        position="bottom-center"
+        offset={{ bottom: "calc(6.5rem + env(safe-area-inset-bottom, 0px))" }}
+        mobileOffset={{ bottom: "calc(6.5rem + env(safe-area-inset-bottom, 0px))" }}
+      />
     </QueryClientProvider>
   );
 }

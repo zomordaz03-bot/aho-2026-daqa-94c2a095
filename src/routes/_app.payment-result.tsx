@@ -1,11 +1,11 @@
 // صفحة العودة من بوابة الدفع: بتتابع حالة العملية وبتطبّق نتيجتها مرة واحدة.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { formatEGP } from "@/lib/format";
-import { claimIntent, fetchIntent, type PaymentIntent } from "@/lib/easykash";
+import { fetchIntent, type PaymentIntent } from "@/lib/easykash";
 import { applyIntent } from "@/lib/payment-apply";
 import { PLUS_QUERY_KEY } from "@/lib/plus";
 import { notifications } from "@/lib/notifications";
@@ -34,7 +34,7 @@ function PaymentResultPage() {
   const [phase, setPhase] = useState<Phase>("checking");
   const [message, setMessage] = useState("بنأكد عملية الدفع مع البنك…");
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
-  const applied = useRef(false);
+
 
   useEffect(() => {
     if (!ref) {
@@ -42,20 +42,24 @@ function PaymentResultPage() {
       setMessage("رابط غير صالح");
       return;
     }
+    setPhase("checking");
+    setIntent(null);
+    setMessage("بنأكد عملية الدفع مع البنك…");
     let stop = false;
     let tries = 0;
 
     const tick = async () => {
-      if (stop || applied.current) return;
+      if (stop) return;
       tries += 1;
       try {
         const current = await fetchIntent(ref);
+        if (stop) return;
         setIntent(current);
 
         if (current.status === "paid") {
-          applied.current = true;
-          const claimed = await claimIntent(ref).catch(() => null);
-          const text = await applyIntent(claimed ?? current);
+          const text = await applyIntent(current);
+          if (stop) return;
+          qc.invalidateQueries({ queryKey: ["orders"] });
           qc.invalidateQueries({ queryKey: ["wallet"] });
           qc.invalidateQueries({ queryKey: ["wallet-transactions"] });
           qc.invalidateQueries({ queryKey: PLUS_QUERY_KEY });
@@ -72,14 +76,13 @@ function PaymentResultPage() {
         }
 
         if (current.status === "claimed") {
-          applied.current = true;
           setMessage("تم تنفيذ العملية بالفعل");
           setPhase("success");
           return;
         }
 
         if (current.status === "failed") {
-          setMessage("لم يكتمل الدفع. لم يتم خصم أي مبلغ.");
+          setMessage("لم يكتمل الدفع.");
           setPhase("failed");
           return;
         }

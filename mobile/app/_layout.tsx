@@ -22,6 +22,7 @@ import { CAIRO } from "@/lib/typography";
 import { usePrefs } from "@/lib/prefs";
 import { requestPushPermission } from "@/lib/push-permission";
 import { registerForPush } from "@/lib/notifications";
+import { recoverPayments } from "@/lib/easykash";
 import { onAccountChange } from "@/lib/storage";
 import { useNotificationDeepLinks } from "@/lib/deep-links";
 import { useActiveOrderAlerts } from "@/lib/live-order";
@@ -253,6 +254,24 @@ function SessionBootstrap() {
 function AuthCacheSync() {
   const qc = useQueryClient();
   useEffect(() => {
+    let recovering = false;
+    const recover = async () => {
+      if (!auth.isAuthenticated || recovering || AppState.currentState !== "active") return;
+      recovering = true;
+      try {
+        if (await recoverPayments()) {
+          for (const key of ["orders", "wallet", "plus"]) void qc.invalidateQueries({ queryKey: [key] });
+        }
+      } catch {
+        // Offline payments remain available for the next foreground check.
+      } finally {
+        recovering = false;
+      }
+    };
+    void recover();
+    const resume = AppState.addEventListener("change", state => {
+      if (state === "active") void recover();
+    });
     const stopAccount = onAccountChange(() => { void qc.cancelQueries(); qc.clear(); });
     let wasAuthed = auth.isAuthenticated;
     const stopAuth = auth.subscribe(() => {
@@ -260,11 +279,12 @@ function AuthCacheSync() {
       // A routine token renewal keeps the same signed-in state — don't refetch everything for it.
       const newLogin = authed && !wasAuthed;
       wasAuthed = authed;
+      if (newLogin) void recover();
       if (newLogin) qc.resetQueries().catch(() => {});
       if (newLogin) registerForPush(false).catch(() => {});
       if (!authed) qc.removeQueries();
     });
-    return () => { stopAccount(); stopAuth(); };
+    return () => { resume.remove(); stopAccount(); stopAuth(); };
   }, [qc]);
   return null;
 }

@@ -73,7 +73,7 @@ export function fetchIntent(reference: string) {
   return call<PaymentIntent>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
 }
 
-/** Marks a paid intent as consumed so the effect is applied only once. */
+/** Ask the bridge to settle the paid intent before marking it claimed. */
 export function claimIntent(reference: string) {
   return call<PaymentIntent>("/api/payments/easykash", {
     method: "PUT",
