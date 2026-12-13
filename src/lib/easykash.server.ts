@@ -1,3 +1,5 @@
+import { isHostedEasyKashUrl } from "../../shared/hosted-payment";
+
 // EasyKash Direct Pay (hosted checkout) — server-only helper.
 // Docs: https://easykash.gitbook.io/easykash-apis-documentation/direct-payment-hosted/pay-api
 //
@@ -100,12 +102,8 @@ export async function createEasyKashPayment(
     throw new Error(message);
   }
 
+  if (!isHostedEasyKashUrl(url)) throw new Error("Invalid hosted checkout URL");
   const hosted = new URL(url);
-  if (hosted.protocol !== "https:" || hosted.username || hosted.password || hosted.port ||
-      !["easykash.net", "www.easykash.net"].includes(hosted.hostname) ||
-      !/^\/DirectPayV1\/[A-Za-z0-9_-]+\/?$/i.test(hosted.pathname)) {
-    throw new Error("Invalid hosted checkout URL");
-  }
   const providerReference = (data["easykashRef"] ??
     data["EasykashRef"] ??
     data["referenceCode"] ??

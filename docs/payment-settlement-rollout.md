@@ -68,3 +68,13 @@ project and a provider-approved **test** merchant configuration. After those
 are available, create non-store builds pointing only at the test bridge;
 validate actual browser return, background/restart, network changes, Arabic
 and English states, and ledger reconciliation before any release.
+
+### Reopen the original hosted session
+
+The client asks the authenticated bridge for a fresh status and can only reopen
+the stored URL on the same owner/reference while the intent is pending and
+within its window. It never starts a replacement payment from the reopen action.
+Enable `EASYKASH_SAFE_SESSION_REOPEN_VERIFIED=true` only after confirming with the
+test merchant that opening the identical hosted page is single-use even when
+the callback is delayed. Paid, declined, expired, and unverified sessions never
+return a reopen URL. This flag is independent of the upstream settlement gate.

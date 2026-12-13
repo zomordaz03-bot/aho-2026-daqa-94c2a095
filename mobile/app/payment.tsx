@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@/components/Icon";
 import { settlePayment, createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
+import { matchingResumeUrl, isHostedEasyKashUrl } from "../../shared/hosted-payment";
 import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { PLUS_PRICES } from "@/lib/plus";
 import { newPaymentRef } from "@/lib/checkout-total";
@@ -109,6 +110,7 @@ export default function Payment() {
       setStage("opening");
       if (!gatewayUrl.current) {
         const res = isPlus ? await createPlusPayment({ plan, cycle, method, reference }) : await createOrderPayment({ orderId, amountPiasters: amount, method, reference });
+        if (res.reference !== reference || !isHostedEasyKashUrl(res.redirectUrl)) throw Error("Unexpected hosted payment");
         gatewayUrl.current = res.redirectUrl;
       }
       setStage("waiting");
@@ -119,6 +121,22 @@ export default function Payment() {
     } finally {
       opening.current = false;
     }
+  };
+
+  const reopen = async () => {
+    if (opening.current || checkingPayment.current || finished.current || stage !== "waiting") return;
+    opening.current = true;
+    try {
+      const intent = await fetchPaymentStatus(reference, true);
+      const url = matchingResumeUrl(intent, { reference, purpose: isPlus ? "plus_subscription" : "order", orderId: isPlus ? undefined : orderId });
+      if (url) await Linking.openURL(url);
+      else setToast("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setToast("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally {
+      opening.current = false;
+    }
+    void check();
   };
 
   const later = () => isPlus ? router.replace("/aho-plus") : orderId ? router.replace(`/order/${orderId}`) : router.replace("/(tabs)/orders");
@@ -186,8 +204,8 @@ export default function Payment() {
         )}
 
         <Pressable
-          onPress={pay}
-          disabled={locked}
+          onPress={stage === "waiting" ? reopen : pay}
+          disabled={stage !== "choose" && stage !== "waiting"}
           style={[styles.primary, { opacity: stage === "opening" ? 0.6 : 1 }]}
           accessibilityRole="button"
         >
@@ -195,7 +213,7 @@ export default function Payment() {
             <ActivityIndicator color={ACCENT_ON} />
           ) : (
             <Text style={styles.primaryText}>
-              {locked ? "راجع حالة الدفع" : `ادفع الآن · ${formatEGP(amount)}`}
+              {stage === "waiting" ? "افتح نفس جلسة الدفع" : locked ? "راجع حالة الدفع" : `ادفع الآن · ${formatEGP(amount)}`}
             </Text>
           )}
         </Pressable>

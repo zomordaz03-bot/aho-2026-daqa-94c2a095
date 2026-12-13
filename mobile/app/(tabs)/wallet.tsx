@@ -10,6 +10,7 @@ import { meQuery, walletQuery, walletTxQuery } from "@/lib/queries";
 import { formatEGP } from "@/lib/format";
 import { Skeleton } from "@/components/States";
 import { createWalletTopup, fetchPaymentStatus, settlePayment, type EasyKashMethod } from "@/lib/easykash";
+import { matchingResumeUrl, isHostedEasyKashUrl } from "../../../shared/hosted-payment";
 import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { ACCENT, BRAND, brandTint } from "@/lib/theme";
@@ -39,6 +40,7 @@ export default function Wallet() {
   const [status, setStatus] = useState<Status>("all");
   const [kind, setKind] = useState<Kind>("all");
   const [topup, setTopup] = useState(false);
+  const [pendingTopupRef, setPendingTopupRef] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const scroll = useRef<ScrollView>(null);
   const [txY, setTxY] = useState(0);
@@ -142,7 +144,8 @@ export default function Wallet() {
         </View>
       </ScrollView>
 
-      {topup && <TopUpSheet onClose={() => setTopup(false)} onDone={(msg) => { setToast(msg); refresh(); }} />}
+      {topup && <TopUpSheet savedRef={pendingTopupRef} onStart={setPendingTopupRef} onClose={() => setTopup(false)}
+        onDone={(msg) => { setPendingTopupRef(null); setToast(msg); refresh(); }} />}
       <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>{toast ?? ""}</Snackbar>
     </View>
   );
@@ -173,13 +176,13 @@ function TxRow({ tx }: { tx: WalletTransaction }) {
   );
 }
 
-function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }) {
+function TopUpSheet({ savedRef, onStart, onClose, onDone }: { savedRef: string | null; onStart: (reference: string) => void; onClose: () => void; onDone: (msg: string) => void }) {
   const c = useTheme().colors;
   const [pounds, setPounds] = useState("");
   const [method, setMethod] = useState<EasyKashMethod>("card");
-  const [stage, setStage] = useState<"form" | "opening" | "waiting">("form");
+  const [stage, setStage] = useState<"form" | "opening" | "waiting">(savedRef ? "waiting" : "form");
   const [error, setError] = useState<string | null>(null);
-  const ref = useRef(newPaymentRef()).current;
+  const ref = useRef(savedRef ?? newPaymentRef()).current;
   const checking = useRef(false);
   const opening = useRef(false);
   const finished = useRef(false);
@@ -222,8 +225,11 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
     opening.current = true;
     setError(null);
     setStage("opening");
+    onStart(ref);
     try {
-      const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref });
+      const result = await createWalletTopup({ amountPiasters: amount, method, reference: ref });
+      if (result.reference !== ref || !isHostedEasyKashUrl(result.redirectUrl)) throw Error("Unexpected hosted payment");
+      const { redirectUrl } = result;
       setStage("waiting");
       await Linking.openURL(redirectUrl);
     } catch {
@@ -232,6 +238,21 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
     } finally {
       opening.current = false;
     }
+  };
+
+  const reopen = async () => {
+    if (opening.current || checking.current || finished.current || stage !== "waiting") return;
+    opening.current = true;
+    try {
+      const url = matchingResumeUrl(await fetchPaymentStatus(ref, true), { reference: ref, purpose: "wallet_topup" });
+      if (url) await Linking.openURL(url);
+      else setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally {
+      opening.current = false;
+    }
+    void check();
   };
 
   return (
@@ -252,6 +273,9 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
               <Text style={{ fontSize: 12, color: c.onSurfaceVariant, textAlign: "center" }}>بعد ما تخلص الدفع ارجع للتطبيق وهيتضاف الرصيد تلقائيًا.</Text>
               {!!error && <Text style={{ color: c.error, textAlign: "center" }}>{error}</Text>}
               <Text selectable style={{ color: c.onSurfaceVariant, textAlign: "center" }}>رقم العملية: {ref}</Text>
+              <Pressable onPress={reopen} accessibilityRole="button" style={{ padding: 10 }}>
+                <Text style={{ color: c.primary }}>افتح نفس جلسة الدفع</Text>
+              </Pressable>
               <Pressable onPress={check} style={[styles.primaryBtn, { alignSelf: "stretch" }]}>
                 <Text style={styles.primaryText}>دفعت، اتأكد دلوقتي</Text>
               </Pressable>

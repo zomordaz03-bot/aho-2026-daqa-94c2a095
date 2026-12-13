@@ -61,6 +61,8 @@ export const EN: Record<string, string> = {
  "الدفع لسه قيد التحقق. ما تبدأش دفعة جديدة.": "Payment is still being verified. Don't start another payment.",
  "تعذر تأكيد حالة الدفع دلوقتي. جرّب تراجع الحالة بنفس المرجع.": "Couldn't verify the payment right now. Check the status using the same reference.",
  "تعذر فتح صفحة الدفع. راجع الحالة قبل أي محاولة جديدة.": "Couldn't open the payment page. Check its status before trying again.",
+ "افتح نفس جلسة الدفع": "Reopen the same payment session",
+ "مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.": "This session cannot be reopened. Check the payment status before trying again.",
  "راجع حالة الدفع": "Check payment status",
  "رقم العملية": "Transaction reference",
  "مقدرناش نأكد الشحن. راجع تفاصيل العملية مع الدعم قبل ما تدفع تاني.": "We couldn't confirm this top-up. Contact support before paying again.",

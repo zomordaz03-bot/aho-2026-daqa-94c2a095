@@ -30,8 +30,8 @@ export function createOrderPayment(input: {
   });
 }
 
-export function fetchPaymentStatus(reference: string) {
-  return call<PaymentState>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
+export function fetchPaymentStatus(reference: string, resume = false) {
+  return call<PaymentState>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}${resume ? "&resume=1" : ""}`);
 }
 
 export function settlePayment(reference: string) {

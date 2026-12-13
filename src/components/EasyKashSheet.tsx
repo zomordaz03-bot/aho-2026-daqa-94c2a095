@@ -1,5 +1,6 @@
 // اختيار وسيلة الدفع ثم التحويل لصفحة الدفع الآمنة (EasyKash).
 import { useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { CreditCard, Smartphone, Store, ShieldCheck, Loader2, X } from "lucide-react";
 import { formatEGP } from "@/lib/format";
 import {
@@ -97,6 +98,8 @@ export function EasyKashSheet({
         </div>
 
         {error && <p className="mt-3 text-xs font-bold text-destructive">{error}</p>}
+        {error && paymentRef.current && <Link to="/payment-result" search={{ ref: paymentRef.current }}
+          className="mt-2 block text-sm font-bold text-primary">راجع حالة نفس عملية الدفع</Link>}
 
         <button
           type="button"

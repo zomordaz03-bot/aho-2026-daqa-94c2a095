@@ -1,11 +1,12 @@
 // صفحة العودة من بوابة الدفع: بتتابع حالة العملية وبتطبّق نتيجتها مرة واحدة.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, Loader2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { formatEGP } from "@/lib/format";
 import { settleIntent, fetchIntent, type PaymentIntent } from "@/lib/easykash";
+import { matchingResumeUrl } from "../../shared/hosted-payment";
 import { settlementMessage } from "@/lib/payment-apply";
 import { PLUS_QUERY_KEY } from "@/lib/plus";
 import { notifications } from "@/lib/notifications";
@@ -35,6 +36,7 @@ function PaymentResultPage() {
   const [message, setMessage] = useState("بنأكد عملية الدفع مع البنك…");
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const reopenBusy = useRef(false);
 
   useEffect(() => {
     if (!ref) {
@@ -105,6 +107,23 @@ function PaymentResultPage() {
   }, [ref, qc, attempt]);
 
 
+  const reopen = async () => {
+    if (!ref || !intent || intent.status !== "pending" || reopenBusy.current) return;
+    reopenBusy.current = true;
+    try {
+      const current = await fetchIntent(ref, true);
+      const url = matchingResumeUrl(current, {
+        reference: ref, purpose: intent.purpose,
+        orderId: typeof intent.metadata["orderId"] === "string" ? intent.metadata["orderId"] : undefined,
+      });
+      if (url) { window.location.assign(url); return; }
+      if (current.status === "paid" || current.status === "claimed") setAttempt(v => v + 1);
+      else setMessage("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setMessage("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally { reopenBusy.current = false; }
+  };
+
   const backTo =
     intent?.purpose === "order" ? "/orders" : intent?.purpose === "plus_subscription" ? "/aho-plus" : "/wallet";
 
@@ -126,6 +145,8 @@ function PaymentResultPage() {
           )}
 
           <div className="mt-6 space-y-2">
+            {intent?.status === "pending" && phase === "pending" &&
+              <button type="button" className="h-11 w-full rounded-xl border border-border" onClick={() => void reopen()}>افتح نفس جلسة الدفع</button>}
             {phase === "pending" && <button type="button" className="h-11 w-full rounded-xl border border-border" onClick={() => setAttempt(v => v + 1)}>راجع حالة الدفع</button>}
             <button
               type="button"

@@ -13,6 +13,7 @@ export type PaymentIntent = {
   metadata: Record<string, unknown>;
   settled?: boolean;
   newlySettled?: boolean;
+  resumeUrl?: string;
 };
 
 const AUTH_STORAGE_KEY = "aho_auth_tokens";
@@ -71,8 +72,8 @@ export function fetchPendingIntents() {
   return call<PaymentIntent[]>("/api/payments/easykash?pending=1");
 }
 
-export function fetchIntent(reference: string) {
-  return call<PaymentIntent>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}`);
+export function fetchIntent(reference: string, resume = false) {
+  return call<PaymentIntent>(`/api/payments/easykash?reference=${encodeURIComponent(reference)}${resume ? "&resume=1" : ""}`);
 }
 
 /** Ask the bridge to finish settlement and return its authoritative receipt. */

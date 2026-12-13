@@ -14,7 +14,7 @@ type SessionUser = { id: string; name?: string | null; phone?: string | null; em
 const claimSchema = z.object({ reference: z.string().min(8).max(64) });
 
 const SELECT =
-  "reference, purpose, amount_piasters, status, payment_method, provider_reference, metadata";
+  "reference, purpose, amount_piasters, status, payment_method, provider_reference, metadata, created_at";
 
 type Row = {
   reference: string;
@@ -24,9 +24,14 @@ type Row = {
   payment_method: string | null;
   provider_reference: string | null;
   metadata: Record<string, unknown> | null;
+  created_at: string;
 };
 
-const shape = (r: Row) => ({
+const safelyReopens = (row: Pick<Row, "purpose">) =>
+  process.env["EASYKASH_SAFE_SESSION_REOPEN_VERIFIED"] === "true" &&
+  (row.purpose === "plus_subscription" || process.env["EASYKASH_UPSTREAM_IDEMPOTENCY_VERIFIED"] === "true");
+
+const shape = (r: Omit<Row, "created_at">) => ({
   reference: r.reference,
   purpose: r.purpose,
   amountPiasters: r.amount_piasters,
@@ -76,7 +81,15 @@ export const Route = createFileRoute("/api/payments/easykash")({
 
         if (error) return json({ ok: false, error: "تعذر قراءة حالة الدفع" }, 500);
         if (!data) return json({ ok: false, error: "عملية الدفع غير موجودة" }, 404);
-        return json({ ok: true, data: shape(data as Row) });
+        const row = data as Row;
+        if (params.get("resume") === "1") {
+          const { resumableHostedUrl } = await import("@/lib/payment-resume.server");
+          return json({ ok: true, data: {
+            ...shape(row),
+            resumeUrl: resumableHostedUrl(row, safelyReopens(row)) ?? undefined,
+          } });
+        }
+        return json({ ok: true, data: shape(row) });
       },
 
       POST: async ({ request }) => {
@@ -122,7 +135,8 @@ export const Route = createFileRoute("/api/payments/easykash")({
             const { data: prior } = await supabaseAdmin.from("payment_intents")
               .select(SELECT).eq("reference", reference).eq("external_user_id", user.id).maybeSingle();
             const recorded = prior as Row | null;
-            const link = recorded?.metadata?.["checkoutUrl"];
+            const { resumableHostedUrl } = await import("@/lib/payment-resume.server");
+            const link = recorded && resumableHostedUrl(recorded, safelyReopens(recorded));
             if (recorded?.status === "pending" && recorded.purpose === p.purpose &&
                 recorded.payment_method === p.method && recorded.amount_piasters === terms.amount &&
                 Object.entries(terms.metadata).every(([key, value]) => recorded.metadata?.[key] === value) &&
@@ -180,7 +194,7 @@ export const Route = createFileRoute("/api/payments/easykash")({
         const ref = parsed.data.reference;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { applyPaymentEffect, settlePayment } = await import("@/lib/payment-settlement.server");
-        const clean = (r: Row) => Object.fromEntries(Object.entries(r.metadata ?? {}).filter(([k]) => !k.startsWith("settlement") && k !== "settledAt"));
+        const clean = (r: Omit<Row, "created_at">) => Object.fromEntries(Object.entries(r.metadata ?? {}).filter(([k]) => !k.startsWith("settlement") && k !== "settledAt"));
         let revision = "";
         try {
           const result = await settlePayment({

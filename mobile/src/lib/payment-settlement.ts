@@ -4,6 +4,7 @@ export type PaymentState = {
   purpose: PaymentPurpose;
   status: "pending" | "paid" | "failed" | "claimed";
   settled?: boolean;
+  resumeUrl?: string;
   amountPiasters: number;
   metadata?: Record<string, unknown>;
 };
