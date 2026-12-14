@@ -224,7 +224,8 @@ export function useNotificationDeepLinks() {
       if (!url) return;
       const path = parseUrlToRoute(url);
       // Ignore the bare app link / dev-client URLs: only real destinations count.
-      if (!path || path === "/" || path.startsWith("/--") || path.startsWith("/expo-development-client")) return;
+      // The Apple sign-in return carries a one-time token: expo-router opens it once and it is never stored.
+      if (!path || path === "/" || path.startsWith("/--") || path.startsWith("/expo-development-client") || path.startsWith("/apple-auth")) return;
       queuePushRoute(path);
     };
     Linking.getInitialURL()
