@@ -10,6 +10,7 @@ import { meQuery, walletQuery, walletTxQuery } from "@/lib/queries";
 import { formatEGP } from "@/lib/format";
 import { Skeleton } from "@/components/States";
 import { createWalletTopup, fetchPaymentStatus, settlePayment, type EasyKashMethod } from "@/lib/easykash";
+import { isHostedEasyKashUrl, matchingResumeUrl } from "../../../shared/hosted-payment";
 import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { ACCENT, BRAND, brandTint } from "@/lib/theme";
@@ -234,8 +235,9 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
     setStage("opening");
     try {
       if (!gatewayUrl.current) {
-        const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref.current });
-        gatewayUrl.current = redirectUrl;
+        const result = await createWalletTopup({ amountPiasters: amount, method, reference: ref.current });
+        if (result.reference !== ref.current || !isHostedEasyKashUrl(result.redirectUrl)) throw Error("Unexpected hosted payment");
+        gatewayUrl.current = result.redirectUrl;
       }
     } catch (e) {
       // No page yet: back to the form, same reference, so pressing again is a safe retry.
@@ -254,12 +256,23 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
     }
   };
 
-  const reopen = () => {
-    if (gatewayUrl.current) Linking.openURL(gatewayUrl.current).catch(() => setError("تعذر فتح صفحة الدفع."));
+  const reopen = async () => {
+    if (opening.current || checking.current || finished.current || stage !== "waiting") return;
+    const reference = ref.current;
+    opening.current = true;
+    try {
+      const url = matchingResumeUrl(await fetchPaymentStatus(reference, true), { reference, purpose: "wallet_topup" });
+      if (reference === ref.current && url) await Linking.openURL(url);
+      else setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally { opening.current = false; }
+    void check();
   };
 
   /** After a gateway-confirmed failure only. */
   const retry = () => {
+    if (stage !== "failed" || opening.current || checking.current) return;
     ref.current = newPaymentRef();
     gatewayUrl.current = null;
     setAttempted(false);

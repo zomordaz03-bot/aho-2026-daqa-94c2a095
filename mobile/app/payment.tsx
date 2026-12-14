@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@/components/Icon";
 import { settlePayment, createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
+import { isHostedEasyKashUrl, matchingResumeUrl } from "../../shared/hosted-payment";
 import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { PAY_ACTION_LABEL, primaryPayAction, type PayStage } from "@/lib/payment-actions";
 import { PLUS_PRICES } from "@/lib/plus";
@@ -80,8 +81,10 @@ export default function Payment() {
         setStage("review");
         setToast("الدفع محتاج مراجعة. ما تدفعش تاني وتواصل مع الدعم برقم العملية.");
       } else if (result.state === "failed") {
-        setStage("failed");
-        setToast("الدفع ما اكتملش. تقدر تجرّب تاني أو تختار وسيلة دفع تانية.");
+        // Order retries must retain their server-owned payment reference.
+        // A fresh local reference cannot replace it without a backend contract.
+        setStage(isPlus ? "failed" : "review");
+        setToast(isPlus ? "الدفع ما اكتملش. تقدر تجرّب تاني أو تختار وسيلة دفع تانية." : "الدفع محتاج مراجعة. ما تدفعش تاني وتواصل مع الدعم برقم العملية.");
       } else if (manual) {
         setToast("الدفع لسه قيد التحقق. ما تبدأش دفعة جديدة.");
       }
@@ -118,6 +121,7 @@ export default function Payment() {
       if (!gatewayUrl.current) {
         // Same reference + same method: the server returns the existing page instead of a new charge.
         const res = isPlus ? await createPlusPayment({ plan, cycle, method, reference }) : await createOrderPayment({ orderId, amountPiasters: amount, method, reference });
+        if (res.reference !== reference || !isHostedEasyKashUrl(res.redirectUrl)) throw Error("Unexpected hosted payment");
         gatewayUrl.current = res.redirectUrl;
       }
     } catch (e) {
@@ -137,19 +141,26 @@ export default function Payment() {
     }
   };
 
-  /** Same gateway page, same reference — never a new charge. */
+  /** Open only the same still-pending session after a fresh bridge check. */
   const reopen = async () => {
-    if (!gatewayUrl.current) return void check(true);
+    if (opening.current || checkingPayment.current || finished.current || stage !== "waiting") return;
+    const reference = paymentRef.current;
+    opening.current = true;
     try {
-      await Linking.openURL(gatewayUrl.current);
+      const intent = await fetchPaymentStatus(reference, true);
+      const url = matchingResumeUrl(intent, { reference, purpose: isPlus ? "plus_subscription" : "order", orderId: isPlus ? undefined : orderId });
+      if (reference === paymentRef.current && url) await Linking.openURL(url);
+      else setToast("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
     } catch {
-      setToast("تعذر فتح صفحة الدفع. جرّب تاني بعد شوية.");
-    }
+      setToast("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally { opening.current = false; }
+    void check();
   };
 
   /** After a gateway-confirmed failure only: fresh reference, choose a method again. */
   const retry = () => {
     if (stage !== "failed") return;
+    if (!isPlus || opening.current || checkingPayment.current) return;
     paymentRef.current = newPaymentRef();
     gatewayUrl.current = null;
     finished.current = false;
