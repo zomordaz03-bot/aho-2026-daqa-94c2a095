@@ -336,22 +336,20 @@ export async function holdWalletAmount(
 
 /** Payment succeeded: turn the hold into a real deduction. */
 export async function captureHold(hold: WalletHold, title: string) {
-  try {
-    await api("/customer/wallet/hold/capture", {
-      method: "POST",
-      body: JSON.stringify({ holdId: hold.id, reference: hold.reference }),
-    });
-  } catch {
-    /* fall back to the local ledger */
-  }
+  // The server is the only authority: on failure the error propagates and no
+  // local deduction is recorded, so a failed capture never shows as paid.
+  void title;
+  await api("/customer/wallet/capture", {
+    method: "POST",
+    body: JSON.stringify({ holdId: hold.id, reference: hold.reference }),
+  });
   writeHolds(readHolds().filter((h) => h.id !== hold.id));
-  recordLocalPayment(hold.amount, title);
 }
 
 /** Payment failed or cancelled: give the reserved amount back. */
 export async function releaseHold(hold: WalletHold) {
   try {
-    await api("/customer/wallet/hold/release", {
+    await api("/customer/wallet/release", {
       method: "POST",
       body: JSON.stringify({ holdId: hold.id, reference: hold.reference }),
     });
