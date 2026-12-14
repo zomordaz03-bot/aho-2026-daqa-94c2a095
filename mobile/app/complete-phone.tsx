@@ -15,12 +15,13 @@ import { BRAND_ON } from "@/lib/theme";
 /**
  * Shown once after a first Google/Apple sign-in when the account has no mobile
  * number: the store and the rider need it to reach the customer about an order.
+ * A social-only account then gets one chance to add a password (set-password).
  */
 export default function CompletePhone() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const { redirect, then } = useLocalSearchParams<{ redirect?: string; then?: string }>();
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -33,6 +34,10 @@ export default function CompletePhone() {
     try {
       await updateMyPhone(normalizePhone(phone));
       await qc.invalidateQueries();
+      if (then === "set-password") {
+        router.replace({ pathname: "/set-password", params: redirect ? { redirect } : {} } as never);
+        return;
+      }
       router.replace("/(tabs)/home");
       if (redirect && !redirect.startsWith("/(tabs)/home")) router.push(redirect as never);
     } catch (e) {
