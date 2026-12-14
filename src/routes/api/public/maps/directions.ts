@@ -54,7 +54,7 @@ async function googleRoute(from: [number, number], to: [number, number], profile
 const Query = z.object({ from: Coord, to: Coord, profile: z.enum(["driving", "cycling"]).optional() });
 
 /**
- * Rider -> customer route (polyline + live ETA): Google Routes first, then Mapbox, then OSRM.
+ * Rider -> customer route (polyline + live ETA): Google Routes first, then Mapbox.
  * Public because both the web PWA and the native apps call it, but it only
  * ever returns geometry for two coordinates the caller already has.
  */
@@ -100,16 +100,9 @@ export const Route = createFileRoute("/api/public/maps/directions")({
             : null;
           if (!res || !res.ok) {
             if (res) logMapFailure("directions", res.status, await res.text(), [key ?? "", gateway ?? ""]);
-            // Gateway missing or refusing: fall back to public OSRM so
-            // the courier still gets a street route instead of a straight line.
-            res = await fetch(
-              `https://router.project-osrm.org/route/v1/${profile === "cycling" ? "bike" : "driving"}/${path}` +
-                `?geometries=geojson&overview=full`,
-            );
-            if (!res.ok) {
-              logMapFailure("directions fallback", res.status, await res.text(), [key ?? "", gateway ?? ""]);
-              return Response.json({ error: "تعذر حساب المسار" }, { status: 502, headers: { "cache-control": "no-store" } });
-            }
+            // No public OSRM fallback: the public OSRM server is a demo that must
+            // not carry production traffic. Google, then Mapbox only.
+            return Response.json({ error: "تعذر حساب المسار" }, { status: 502, headers: { "cache-control": "no-store" } });
           }
           const body = (await res.json()) as {
             routes?: Array<{
