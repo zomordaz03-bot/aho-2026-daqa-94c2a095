@@ -41,46 +41,50 @@ export function readSocialConfig(extra: Record<string, unknown> | null | undefin
 
 /**
  * Which buttons to show. Google needs the server (web) client ID everywhere and
- * the iOS client ID on iPhone. Apple is iPhone-only (App Store rule 4.8 when
- * Google sign-in is offered) and only where the device supports it.
+ * the iOS client ID on iPhone. Apple uses the system sheet on iPhone, and on
+ * Android Apple's web sign-in — only once AHO's Services ID is set (U78).
  */
-export function availableProviders(platform: string, config: SocialConfig, appleSupported: boolean): SocialProvider[] {
+export function availableProviders(platform: string, config: SocialConfig, appleSupported: boolean, appleWeb = false): SocialProvider[] {
   if (!config.enabled) return [];
   const out: SocialProvider[] = [];
   const google = Boolean(config.googleWebClientId) && (platform === "android" || (platform === "ios" && Boolean(config.googleIosClientId)));
   if (google) out.push("google");
-  if (platform === "ios" && appleSupported) out.push("apple");
+  if ((platform === "ios" && appleSupported) || (platform === "android" && appleWeb)) out.push("apple");
   return out;
 }
 
 export type OAuthPayload =
   | { idToken: string }
-  | { identityToken: string; authorizationCode?: string; nonce: string; fullName?: string };
+  | { identityToken: string; authorizationCode?: string; nonce: string; fullName?: string; flow?: "web" };
 
 /** The role always comes from the server; `app` only picks the customer flow. */
 export function oauthRequestBody(payload: OAuthPayload) {
   return { ...payload, app: "customer" as const, client: "mobile" as const };
 }
 
-export type OAuthSession = { tokens: AuthTokens; userId?: string; needsPhone: boolean; isNewUser: boolean };
+export type OAuthSession = { tokens: AuthTokens; userId?: string; needsPhone: boolean; isNewUser: boolean; needsPassword: boolean };
 
 /** Accepts `{ accessToken }`, `{ tokens: {...} }`, with or without the `data` envelope already removed. */
 export function parseOAuthResponse(res: unknown): OAuthSession | null {
   const r = (res ?? {}) as AuthTokens & {
     tokens?: AuthTokens;
-    user?: { _id?: string; id?: string; phone?: string | null };
+    user?: { _id?: string; id?: string; phone?: string | null; hasPassword?: boolean };
     needsPhone?: boolean;
+    needsPassword?: boolean;
     isNewUser?: boolean;
   };
   const accessToken = r.accessToken ?? r.tokens?.accessToken;
   if (!accessToken) return null;
   const refreshToken = r.refreshToken ?? r.tokens?.refreshToken;
   const needsPhone = typeof r.needsPhone === "boolean" ? r.needsPhone : Boolean(r.user) && !r.user?.phone;
+  // Only an explicit server answer counts: a missing field never nags password users.
+  const needsPassword = r.needsPassword === true || r.user?.hasPassword === false;
   return {
     tokens: { accessToken, refreshToken },
     userId: r.user?._id ?? r.user?.id,
     needsPhone,
     isNewUser: r.isNewUser === true,
+    needsPassword,
   };
 }
 
@@ -114,6 +118,14 @@ export function oauthErrorMessage(provider: SocialProvider, reason: string | und
 export function appleFullName(given?: string | null, family?: string | null): string | undefined {
   const name = [given, family].map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
   return name || undefined;
+}
+
+/** Set-password answers (U78) → what the customer should do next. */
+export function setPasswordErrorMessage(reason: string | undefined, status: number, serverMessage?: string): string {
+  if (reason === "PASSWORD_ALREADY_SET" || status === 409) return "حسابك عليه كلمة مرور بالفعل. لو نسيتها استخدم «نسيت كلمة المرور».";
+  if (status === 404 || status === 501) return "الخدمة دي لسه مش متاحة. تقدر تكمل وتضيفها بعدين من الإعدادات.";
+  if (status === 0 && serverMessage) return serverMessage;
+  return serverMessage || "تعذر حفظ كلمة المرور. حاول تاني.";
 }
 
 /** Extra form height the login screen reserves for the social row. */

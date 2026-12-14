@@ -1,4 +1,4 @@
-// English for the sign-in screens: Google / Apple (U74) and email-or-mobile login (U75). Kept apart from the big dictionary so these features ship as one unit.
+// English for the sign-in screens: Google / Apple (U74), email-or-mobile login (U75) and Apple on Android + first password (U78). Kept apart from the big dictionary so these features ship as one unit.
 export const EN_SOCIAL: Record<string, string> = {
   "أو": "or",
   "المتابعة بجوجل": "Continue with Google",
@@ -22,4 +22,30 @@ export const EN_SOCIAL: Record<string, string> = {
   "البريد الإلكتروني أو رقم الموبايل": "Email or mobile number",
   "ادخل بريدك أو رقم موبايلك وكلمة المرور للمتابعة": "Enter your email or mobile number and password to continue",
   "اكتب بريد إلكتروني صحيح أو رقم موبايل مصري (01xxxxxxxxx).": "Enter a valid email or an Egyptian mobile number (01xxxxxxxxx).",
+  // U78 — Apple on Android, and a first password for Google/Apple-only accounts.
+  "المتابعة بـ Apple": "Continue with Apple",
+  "تعذر فتح صفحة Apple. حاول تاني.": "Couldn't open Apple's page. Try again.",
+  "انتهت محاولة الدخول بـ Apple. ابدأ من جديد.": "This Apple sign-in expired. Please start again.",
+  "بنكمّل الدخول بـ Apple…": "Finishing Apple sign-in…",
+  "رجوع لتسجيل الدخول": "Back to sign in",
+  "ضيف كلمة مرور لحسابك": "Add a password to your account",
+  "عشان تقدر تدخل برقم موبايلك أو إيميلك من أي موبايل، حتى لو مش معاك حساب Apple أو جوجل.": "So you can sign in with your mobile number or email on any phone, even without your Apple or Google account.",
+  "عشان تدخل برقمك أو إيميلك من أي موبايل": "Sign in with your number or email on any phone",
+  "كلمة المرور": "Password",
+  "8 حروف على الأقل": "At least 8 characters",
+  "تأكيد كلمة المرور": "Confirm password",
+  "اكتبها تاني": "Type it again",
+  "إظهار كلمة المرور": "Show password",
+  "إخفاء كلمة المرور": "Hide password",
+  "حفظ كلمة المرور": "Save password",
+  "مش دلوقتي": "Not now",
+  "رجوع": "Back",
+  "متابعة": "Continue",
+  "الباسورد لازم يكون 8 حروف على الأقل": "Password must be at least 8 characters",
+  "الباسوردين مش زي بعض": "The passwords don't match",
+  "تم حفظ كلمة المرور ✅": "Password saved ✅",
+  "تقدر دلوقتي تدخل برقم موبايلك أو إيميلك وكلمة المرور من أي جهاز.": "You can now sign in with your mobile number or email and password on any device.",
+  "حسابك عليه كلمة مرور بالفعل. لو نسيتها استخدم «نسيت كلمة المرور».": "Your account already has a password. If you forgot it, use “Forgot password”.",
+  "الخدمة دي لسه مش متاحة. تقدر تكمل وتضيفها بعدين من الإعدادات.": "This isn't available yet. You can continue and add it later from Settings.",
+  "تعذر حفظ كلمة المرور. حاول تاني.": "Couldn't save the password. Try again.",
 };
