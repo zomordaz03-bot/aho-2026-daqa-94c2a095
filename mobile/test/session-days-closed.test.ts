@@ -1,3 +1,4 @@
+import { mockFetch } from "./mock-fetch";
 import { afterEach, expect, test } from "bun:test";
 import { api, auth } from "../src/lib/api";
 const originalFetch = globalThis.fetch;
@@ -19,7 +20,7 @@ test("after seven days closed saved login renews before protected data is reques
 test("offline reopening after days keeps credentials without sending protected writes", async () => {
   auth.set({accessToken:jwt(1),refreshToken:"saved"});
   let calls = 0;
-  globalThis.fetch = (async () => {calls++; throw new Error("offline");}) as typeof fetch;
+  globalThis.fetch = mockFetch(async () => {calls++; throw new Error("offline");});
   await expect(api("/customer/addresses", {method:"POST"})).rejects.toThrow();
   expect(auth.get()?.refreshToken).toBe("saved");
   expect(calls).toBe(1);

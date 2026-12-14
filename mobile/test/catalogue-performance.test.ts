@@ -1,3 +1,4 @@
+import { mockFetch } from "./mock-fetch";
 import { afterEach, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { storeQuery, storesQuery, findCachedStore } from "../src/lib/queries";
@@ -15,7 +16,7 @@ test("saved catalogue is available immediately and retains its real timestamp", 
   writeCache(`store.${store._id}`, value);
   const qc = new QueryClient();
   const options = storeQuery(store._id);
-  const query = qc.getQueryCache().build(qc, options);
+  const query = qc.getQueryCache().build(qc, qc.defaultQueryOptions(options));
   expect(query.state.data).toEqual(value);
   expect(query.state.dataUpdatedAt).toBeGreaterThan(Date.now() - 1000);
   qc.clear();
@@ -24,8 +25,8 @@ test("saved catalogue is available immediately and retains its real timestamp", 
 test("store lists reuse only the snapshot matching the selected service zone", () => {
   writeCache(storesCacheKey({ zoneId: "zone-a" }), [store]);
   const qc = new QueryClient();
-  expect(qc.getQueryCache().build(qc, storesQuery({ zoneId: "zone-a" })).state.data).toEqual([store]);
-  expect(qc.getQueryCache().build(qc, storesQuery({ zoneId: "zone-b" })).state.data).toBeUndefined();
+  expect(qc.getQueryCache().build(qc, qc.defaultQueryOptions(storesQuery({ zoneId: "zone-a" }))).state.data).toEqual([store]);
+  expect(qc.getQueryCache().build(qc, qc.defaultQueryOptions(storesQuery({ zoneId: "zone-b" }))).state.data).toBeUndefined();
   qc.clear();
 });
 
@@ -40,25 +41,25 @@ test("card preview uses paginated stores without traversing unrelated private da
 
 test("explicit empty menu makes one request rather than waiting for a fallback endpoint", async () => {
   let calls = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = mockFetch(async () => {
     calls++;
     return new Response(JSON.stringify({ data: { store, menu: {} } }), { status: 200 });
-  }) as typeof fetch;
+  });
   expect((await storesRepo.detail(store._id)).products).toEqual([]);
   expect(calls).toBe(1);
 });
 
 test("press prefetch and opening the same store share one in-flight request", async () => {
   let calls = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = mockFetch(async () => {
     calls++;
     await new Promise((resolve) => setTimeout(resolve, 10));
     return new Response(JSON.stringify({ data: { store, menu: {} } }), { status: 200 });
-  }) as typeof fetch;
+  });
   const qc = new QueryClient();
   const options = storeQuery(store._id);
   await Promise.all([qc.prefetchQuery(options), qc.fetchQuery(options)]);
   expect(calls).toBe(1);
-  expect(qc.getQueryData(options.queryKey)).toEqual({ store, products: [] });
+  expect(qc.getQueryData<unknown>(options.queryKey)).toEqual({ store, products: [] });
   qc.clear();
 });

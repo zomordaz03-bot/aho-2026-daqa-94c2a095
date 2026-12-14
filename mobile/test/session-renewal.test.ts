@@ -1,3 +1,4 @@
+import { mockFetch as createFetch } from "./mock-fetch";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { auth, renewSavedSession, onSessionExpired } from "../src/lib/api";
 
@@ -6,7 +7,7 @@ beforeEach(() => auth.set({ accessToken: "saved-access", refreshToken: "saved-re
 afterEach(() => { globalThis.fetch = originalFetch; auth.clear(); });
 const response = (status: number, data: unknown = {}) => new Response(JSON.stringify(data), { status });
 function mockFetch(fn: () => Promise<Response>) {
-  globalThis.fetch = fn as typeof fetch;
+  globalThis.fetch = createFetch(fn);
 }
 
 test("refresh rotates tokens and preserves saved login", async () => {

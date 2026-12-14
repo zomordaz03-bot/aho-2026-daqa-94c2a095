@@ -2,15 +2,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, Loader2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { formatEGP } from "@/lib/format";
-import { claimIntent, fetchIntent, type PaymentIntent } from "@/lib/easykash";
-import { applyIntent } from "@/lib/payment-apply";
+import { settleIntent, fetchIntent, type PaymentIntent } from "@/lib/easykash";
+import { matchingResumeUrl } from "../../shared/hosted-payment";
+import { settlementMessage } from "@/lib/payment-apply";
 import { PLUS_QUERY_KEY } from "@/lib/plus";
 import { notifications } from "@/lib/notifications";
 
-type Phase = "checking" | "success" | "failed";
+type Phase = "checking" | "success" | "failed" | "pending";
 
 export const Route = createFileRoute("/_app/payment-result")({
   validateSearch: (search: Record<string, unknown>) => ({ ref: String(search["ref"] ?? "") }),
@@ -34,7 +35,8 @@ function PaymentResultPage() {
   const [phase, setPhase] = useState<Phase>("checking");
   const [message, setMessage] = useState("بنأكد عملية الدفع مع البنك…");
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
-  const applied = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const reopenBusy = useRef(false);
 
   useEffect(() => {
     if (!ref) {
@@ -44,62 +46,83 @@ function PaymentResultPage() {
     }
     let stop = false;
     let tries = 0;
-
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setIntent(null);
+    setPhase("checking");
+    setMessage("بنراجع حالة عملية الدفع…");
     const tick = async () => {
-      if (stop || applied.current) return;
+      if (stop) return;
       tries += 1;
       try {
-        const current = await fetchIntent(ref);
+        let current = await fetchIntent(ref);
+        if (stop) return;
+        if (current.reference !== ref) throw new Error("Unexpected payment reference");
         setIntent(current);
-
         if (current.status === "paid") {
-          applied.current = true;
-          const claimed = await claimIntent(ref).catch(() => null);
-          const text = await applyIntent(claimed ?? current);
-          qc.invalidateQueries({ queryKey: ["wallet"] });
-          qc.invalidateQueries({ queryKey: ["wallet-transactions"] });
-          qc.invalidateQueries({ queryKey: PLUS_QUERY_KEY });
-          notifications.push({
-            kind: "payment",
-            status: "success",
-            title: text,
-            body: formatEGP(current.amountPiasters),
+          current = await settleIntent(ref);
+          if (stop) return;
+          if (current.reference !== ref) throw new Error("Unexpected payment reference");
+          setIntent(current);
+        }
+        const text = settlementMessage(current);
+        if (text) {
+          void qc.invalidateQueries({ queryKey: ["wallet"] });
+          void qc.invalidateQueries({ queryKey: ["wallet-transactions"] });
+          void qc.invalidateQueries({ queryKey: ["orders"] });
+          void qc.invalidateQueries({ queryKey: PLUS_QUERY_KEY });
+          if (current.newlySettled) notifications.push({
+            kind: "payment", status: "success", title: text, body: formatEGP(current.amountPiasters),
             href: current.purpose === "order" ? "/orders" : "/wallet",
           });
           setMessage(text);
           setPhase("success");
           return;
         }
-
         if (current.status === "claimed") {
-          applied.current = true;
-          setMessage("تم تنفيذ العملية بالفعل");
-          setPhase("success");
+          setMessage("مش قادرين نأكد التسوية دي. احتفظ برقم العملية وتواصل مع الدعم، وما تدفعش تاني.");
+          setPhase("pending");
           return;
         }
-
         if (current.status === "failed") {
-          setMessage("لم يكتمل الدفع. لم يتم خصم أي مبلغ.");
+          setMessage("الدفع لم يكتمل. لو المبلغ اتخصم، راجع الدعم برقم العملية قبل أي محاولة جديدة.");
           setPhase("failed");
           return;
         }
       } catch {
-        /* keep polling */
+        // A transient or uncertain result is not a failed charge.
       }
-
-      if (tries > 40) {
-        setMessage("لسه مستنيين تأكيد البنك. هنحدّث حالتك أول ما يوصل التأكيد.");
-        setPhase("failed");
-        return;
+      if (stop) return;
+      if (tries >= 9) {
+        setMessage("تأكيد الدفع لسه قيد المراجعة. ما تدفعش تاني؛ تقدر تراجع الحالة بنفس رقم العملية.");
+        setPhase("pending");
+      } else {
+        timer = setTimeout(tick, 5000);
       }
-      if (!stop) window.setTimeout(tick, 3000);
     };
-
     void tick();
     return () => {
       stop = true;
+      if (timer !== undefined) clearTimeout(timer);
     };
-  }, [ref, qc]);
+  }, [ref, qc, attempt]);
+
+
+  const reopen = async () => {
+    if (!ref || !intent || intent.status !== "pending" || reopenBusy.current) return;
+    reopenBusy.current = true;
+    try {
+      const current = await fetchIntent(ref, true);
+      const url = matchingResumeUrl(current, {
+        reference: ref, purpose: intent.purpose,
+        orderId: typeof intent.metadata["orderId"] === "string" ? intent.metadata["orderId"] : undefined,
+      });
+      if (url) { window.location.assign(url); return; }
+      if (current.status === "paid" || current.status === "claimed") setAttempt(v => v + 1);
+      else setMessage("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setMessage("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally { reopenBusy.current = false; }
+  };
 
   const backTo =
     intent?.purpose === "order" ? "/orders" : intent?.purpose === "plus_subscription" ? "/aho-plus" : "/wallet";
@@ -112,15 +135,19 @@ function PaymentResultPage() {
           {phase === "checking" && <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />}
           {phase === "success" && <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />}
           {phase === "failed" && <XCircle className="mx-auto h-12 w-12 text-destructive" />}
+          {phase === "pending" && <Clock3 className="mx-auto h-12 w-12 text-amber-600" />}
 
           <p className="mt-4 text-base font-black">{message}</p>
-          {intent && (
+          {ref && (
             <p className="mt-1 text-xs font-bold text-muted-foreground">
-              المبلغ {formatEGP(intent.amountPiasters)} · رقم العملية {intent.reference}
+              {intent && `المبلغ ${formatEGP(intent.amountPiasters)} · `}رقم العملية {ref}
             </p>
           )}
 
           <div className="mt-6 space-y-2">
+            {intent?.status === "pending" && phase === "pending" &&
+              <button type="button" className="h-11 w-full rounded-xl border border-border" onClick={() => void reopen()}>افتح نفس جلسة الدفع</button>}
+            {phase === "pending" && <button type="button" className="h-11 w-full rounded-xl border border-border" onClick={() => setAttempt(v => v + 1)}>راجع حالة الدفع</button>}
             <button
               type="button"
               onClick={() => nav({ to: backTo })}

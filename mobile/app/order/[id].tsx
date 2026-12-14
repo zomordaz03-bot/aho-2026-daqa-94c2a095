@@ -36,7 +36,6 @@ import { AppImage } from "@/components/AppImage";
 import { FlashSale } from "@/components/FlashSale";
 import { SectionTitle, StatusCard, UpdatesSheet } from "@/components/OrderTracking";
 import { CANCEL_REASONS } from "@/lib/cancel-reasons";
-import { orderPaymentRequest } from "@/lib/native-security";
 import { AppDialog as Dialog } from "@/components/AppDialog";
 import { dirIcon } from "@/lib/direction";
 
@@ -100,10 +99,9 @@ export default function OrderDetails() {
     if (query.data) cacheOrder(query.data);
   }, [query.data]);
 
-  // Pending offline actions for this order (cancel / payment update).
+  // Pending offline cancellations for this order.
   const queued = useQueuedActions(String(id));
   const pendingCancel = queued.find((a) => a.kind === "cancel-order") ?? null;
-  const pendingPayment = queued.find((a) => a.kind === "payment-update") ?? null;
 
   const cancel = useMutation({
     mutationFn: async () => {
@@ -134,36 +132,6 @@ export default function OrderDetails() {
       await query.refetch();
     },
     onError: (e: Error) => setToast(e.message || "تعذّر إلغاء الطلب، حاول تاني."),
-  });
-
-  const confirmPayment = useMutation({
-    mutationFn: async () => {
-      const body = { status: "paid", method: order?.paymentMethod ?? "cash" };
-      if (!online) {
-        const request = orderPaymentRequest(String(id), body);
-        enqueueAction({
-          kind: "payment-update",
-          orderId: String(id),
-          path: request.path,
-          method: request.method,
-          body: request.body,
-          headers: request.headers,
-        });
-        return { queued: true } as const;
-      }
-      await ordersRepo.pay(String(id), body);
-      return { queued: false } as const;
-    },
-    onSuccess: async (res) => {
-      if (res.queued) {
-        setToast("مفيش نت — تأكيد الدفع اتسجل وهيتبعت أول ما النت يرجع.");
-        return;
-      }
-      setToast("تم تحديث حالة الدفع.");
-      await qc.invalidateQueries({ queryKey: ["wallet"] });
-      await query.refetch();
-    },
-    onError: (e: Error) => setToast(e.message || "تعذّر تحديث الدفع، حاول تاني."),
   });
 
   // Keep the orders list in sync whenever the tracked status advances.
@@ -388,8 +356,8 @@ export default function OrderDetails() {
           <LinkRow label="مركز المساعدة" onPress={() => router.push("/support")} />
           {(order.paymentMethod === "card" || order.paymentMethod === "wallet") && !cancelled && (
             <LinkRow
-              label={pendingPayment ? "تأكيد الدفع معلّق..." : "تأكيد / تحديث الدفع"}
-              onPress={() => !confirmPayment.isPending && !pendingPayment && confirmPayment.mutate()}
+              label="راجع حالة الدفع"
+              onPress={() => { void query.refetch(); void qc.invalidateQueries({ queryKey: ["wallet"] }); }}
             />
           )}
           {order.status === "delivered" && <LinkRow label={order.fulfillment === "pickup" ? "قيّم الطلب" : "قيّم الطلب والكابتن"} onPress={() => router.push(`/review/${order._id}`)} />}

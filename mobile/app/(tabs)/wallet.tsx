@@ -9,7 +9,9 @@ import { MaterialCommunityIcons } from "@/components/Icon";
 import { meQuery, walletQuery, walletTxQuery } from "@/lib/queries";
 import { formatEGP } from "@/lib/format";
 import { Skeleton } from "@/components/States";
-import { createWalletTopup, fetchPaymentStatus, claimPayment, type EasyKashMethod } from "@/lib/easykash";
+import { createWalletTopup, fetchPaymentStatus, settlePayment, type EasyKashMethod } from "@/lib/easykash";
+import { isHostedEasyKashUrl, matchingResumeUrl } from "../../../shared/hosted-payment";
+import { checkPaymentSettlement } from "@/lib/payment-settlement";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { ACCENT, BRAND, brandTint } from "@/lib/theme";
 import type { WalletTransaction } from "@/lib/types";
@@ -176,24 +178,42 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
   const c = useTheme().colors;
   const [pounds, setPounds] = useState("");
   const [method, setMethod] = useState<EasyKashMethod>("card");
-  const [stage, setStage] = useState<"form" | "opening" | "waiting">("form");
+  const [stage, setStage] = useState<"form" | "opening" | "waiting" | "failed" | "review">("form");
   const [error, setError] = useState<string | null>(null);
-  const ref = useRef(newPaymentRef()).current;
+  // One reference per attempt; replaced only after the gateway reports a failure.
+  const ref = useRef(newPaymentRef());
+  const gatewayUrl = useRef<string | null>(null);
+  const checking = useRef(false);
+  const opening = useRef(false);
+  const finished = useRef(false);
+  const [attempted, setAttempted] = useState(false);
   const amount = Math.round((Number(pounds) || 0) * 100);
 
   const check = async () => {
+    if (checking.current || opening.current || finished.current) return;
+    checking.current = true;
+    const reference = ref.current;
     try {
-      const { status } = await fetchPaymentStatus(ref);
-      if (status === "paid" || status === "claimed") {
-        claimPayment(ref).catch(() => {});
-        onDone(`اتضاف ${formatEGP(amount)} لمحفظتك ✅`);
+      const result = await checkPaymentSettlement({
+        reference, purpose: "wallet_topup",
+        read: () => fetchPaymentStatus(reference), settle: () => settlePayment(reference),
+      });
+      if (reference !== ref.current) return;
+      if (result.state === "settled") {
+        finished.current = true;
+        onDone(`اتضاف ${formatEGP(result.amountPiasters)} لمحفظتك ✅`);
         onClose();
-      } else if (status === "failed") {
-        setStage("form");
-        setError("عملية الدفع لم تكتمل — جرّب تاني");
+      } else if (result.state === "failed") {
+        setStage("failed");
+        setError("الدفع ما اكتملش. تقدر تجرّب تاني.");
+      } else if (result.state === "review") {
+        setStage("review");
+        setError("مقدرناش نأكد الشحن. ما تدفعش تاني وراجع الدعم برقم العملية.");
       }
     } catch {
-      /* keep waiting */
+      // Retain the same reference while settlement is uncertain.
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -208,17 +228,60 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
   });
 
   const start = async () => {
+    if (opening.current || finished.current || stage !== "form" || amount < 1000 || amount > 2_000_000) return;
+    opening.current = true;
+    setAttempted(true);
     setError(null);
     setStage("opening");
     try {
-      const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref });
-      await Linking.openURL(redirectUrl);
-      setStage("waiting");
+      if (!gatewayUrl.current) {
+        const result = await createWalletTopup({ amountPiasters: amount, method, reference: ref.current });
+        if (result.reference !== ref.current || !isHostedEasyKashUrl(result.redirectUrl)) throw Error("Unexpected hosted payment");
+        gatewayUrl.current = result.redirectUrl;
+      }
     } catch (e) {
+      // No page yet: back to the form, same reference, so pressing again is a safe retry.
       setStage("form");
-      setError((e as Error).message || "تعذر إتمام الشحن، حاول مرة أخرى");
+      setError((e as Error)?.message || "تعذر فتح صفحة الدفع. جرّب تاني.");
+      opening.current = false;
+      return;
+    }
+    setStage("waiting");
+    try {
+      await Linking.openURL(gatewayUrl.current);
+    } catch {
+      setError("تعذر فتح صفحة الدفع. اضغط «افتح صفحة الدفع تاني».");
+    } finally {
+      opening.current = false;
     }
   };
+
+  const reopen = async () => {
+    if (opening.current || checking.current || finished.current || stage !== "waiting") return;
+    const reference = ref.current;
+    opening.current = true;
+    try {
+      const url = matchingResumeUrl(await fetchPaymentStatus(reference, true), { reference, purpose: "wallet_topup" });
+      if (reference === ref.current && url) await Linking.openURL(url);
+      else setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } catch {
+      setError("مش متاح فتح نفس الجلسة. راجع حالة الدفع قبل أي محاولة تانية.");
+    } finally { opening.current = false; }
+    void check();
+  };
+
+  /** After a gateway-confirmed failure only. */
+  const retry = () => {
+    if (stage !== "failed" || opening.current || checking.current) return;
+    ref.current = newPaymentRef();
+    gatewayUrl.current = null;
+    setAttempted(false);
+    setError(null);
+    setStage("form");
+  };
+
+  // The amount and method are fixed once an intent may exist for this reference.
+  const formLocked = attempted;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -231,25 +294,49 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
             </Pressable>
           </View>
 
-          {stage === "waiting" ? (
+          {stage === "waiting" || stage === "failed" || stage === "review" ? (
             <View style={{ alignItems: "center", paddingVertical: 20, gap: 10 }}>
-              <ActivityIndicator color={BRAND} size="large" />
-              <Text style={{ fontWeight: "700", color: c.onSurface }}>مستنيين تأكيد الدفع من البوابة…</Text>
-              <Text style={{ fontSize: 12, color: c.onSurfaceVariant, textAlign: "center" }}>بعد ما تخلص الدفع ارجع للتطبيق وهيتضاف الرصيد تلقائيًا.</Text>
-              <Pressable onPress={check} style={[styles.primaryBtn, { alignSelf: "stretch" }]}>
-                <Text style={styles.primaryText}>دفعت، اتأكد دلوقتي</Text>
-              </Pressable>
+              {stage === "waiting" ? (
+                <ActivityIndicator color={BRAND} size="large" />
+              ) : (
+                <MaterialCommunityIcons name={stage === "failed" ? "close-circle-outline" : "alert-outline"} size={40} color={stage === "failed" ? c.error : "#D97706"} />
+              )}
+              {stage === "waiting" && (
+                <>
+                  <Text style={{ fontWeight: "700", color: c.onSurface }}>مستنيين تأكيد الدفع من البوابة…</Text>
+                  <Text style={{ fontSize: 12, color: c.onSurfaceVariant, textAlign: "center" }}>بعد ما تخلص الدفع ارجع للتطبيق وهيتضاف الرصيد تلقائيًا.</Text>
+                </>
+              )}
+              {!!error && <Text style={{ color: stage === "waiting" ? c.onSurfaceVariant : c.error, textAlign: "center" }}>{error}</Text>}
+              <Text selectable style={{ color: c.onSurfaceVariant, textAlign: "center" }}>رقم العملية: {ref.current}</Text>
+              {stage === "waiting" && (
+                <>
+                  <Pressable onPress={check} style={[styles.primaryBtn, { alignSelf: "stretch" }]}>
+                    <Text style={styles.primaryText}>دفعت، اتأكد دلوقتي</Text>
+                  </Pressable>
+                  {!!gatewayUrl.current && (
+                    <Pressable onPress={reopen} style={{ paddingVertical: 8 }} accessibilityRole="button">
+                      <Text style={{ fontWeight: "700", color: BRAND }}>افتح صفحة الدفع تاني</Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+              {stage === "failed" && (
+                <Pressable onPress={retry} style={[styles.primaryBtn, { alignSelf: "stretch" }]}>
+                  <Text style={styles.primaryText}>جرّب تاني</Text>
+                </Pressable>
+              )}
             </View>
           ) : (
             <>
               <Text style={{ fontSize: 12, fontWeight: "700", color: c.onSurfaceVariant, textAlign: "left" }}>المبلغ بالجنيه</Text>
               <View style={[styles.amount, { backgroundColor: c.surface, borderColor: c.outlineVariant }]}>
-                <TextInput value={pounds} onChangeText={(v) => setPounds(v.replace(/[^\d.]/g, ""))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={c.onSurfaceVariant} style={{ flex: 1, height: 48, fontSize: 18, fontWeight: "900", color: c.onSurface, textAlign: "left" }} />
+                <TextInput editable={!formLocked} value={pounds} onChangeText={(v) => setPounds(v.replace(/[^\d.]/g, ""))} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={c.onSurfaceVariant} style={{ flex: 1, height: 48, fontSize: 18, fontWeight: "900", color: c.onSurface, textAlign: "left" }} />
                 <Text style={{ fontWeight: "700", color: c.onSurfaceVariant }}>ج.م</Text>
               </View>
               <View style={[styles.wrap, { marginTop: 12 }]}>
                 {QUICK.map((a) => (
-                  <Pressable key={a} onPress={() => setPounds(String(a))} style={[styles.quick, { borderColor: c.outlineVariant }]}>
+                  <Pressable key={a} disabled={formLocked} onPress={() => setPounds(String(a))} style={[styles.quick, { borderColor: c.outlineVariant }]}>
                     <Text style={{ fontSize: 12, fontWeight: "700", color: c.onSurface }}>{a} ج.م</Text>
                   </Pressable>
                 ))}
@@ -262,7 +349,7 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
                     ["kiosk", "فوري"],
                   ] as const
                 ).map(([v, l]) => (
-                  <Chip key={v} label={l} active={method === v} color={BRAND} onPress={() => setMethod(v)} />
+                  <Chip key={v} label={l} active={method === v} color={BRAND} onPress={() => !formLocked && setMethod(v)} />
                 ))}
               </View>
               {!!error && <Text style={{ marginTop: 10, fontSize: 12, color: c.error, textAlign: "left" }}>{error}</Text>}
