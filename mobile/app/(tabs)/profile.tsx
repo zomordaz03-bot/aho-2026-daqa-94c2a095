@@ -167,7 +167,7 @@ export default function Profile() {
       <ConfirmDialog visible={confirmLogout} title="تسجيل الخروج" body="متأكد إنك عايز تخرج من حسابك؟"
         cancelLabel="إلغاء" confirmLabel="خروج" onDismiss={() => setConfirmLogout(false)} onConfirm={logout} />
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast ?? ""}</Snackbar>
+      <Snackbar wrapperStyle={{ paddingBottom: tabSpace }} visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast ?? ""}</Snackbar>
     </View>
   );
 }

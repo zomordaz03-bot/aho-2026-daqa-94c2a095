@@ -2,14 +2,14 @@ import { useTabBarSpace } from "@/lib/tab-bar-space";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Snackbar, useTheme } from "react-native-paper";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@/components/Icon";
 import { meQuery, walletQuery, walletTxQuery } from "@/lib/queries";
 import { formatEGP } from "@/lib/format";
 import { Skeleton } from "@/components/States";
-import { createWalletTopup, fetchPaymentStatus, claimPayment, type EasyKashMethod } from "@/lib/easykash";
+import { createWalletTopup, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { ACCENT, BRAND, brandTint } from "@/lib/theme";
 import type { WalletTransaction } from "@/lib/types";
@@ -142,7 +142,7 @@ export default function Wallet() {
       </ScrollView>
 
       {topup && <TopUpSheet onClose={() => setTopup(false)} onDone={(msg) => { setToast(msg); refresh(); }} />}
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>{toast ?? ""}</Snackbar>
+      <Snackbar wrapperStyle={{ paddingBottom: tabSpace }} visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>{toast ?? ""}</Snackbar>
     </View>
   );
 }
@@ -174,26 +174,32 @@ function TxRow({ tx }: { tx: WalletTransaction }) {
 
 function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }) {
   const c = useTheme().colors;
+  const insets = useSafeAreaInsets();
   const [pounds, setPounds] = useState("");
   const [method, setMethod] = useState<EasyKashMethod>("card");
   const [stage, setStage] = useState<"form" | "opening" | "waiting">("form");
   const [error, setError] = useState<string | null>(null);
-  const ref = useRef(newPaymentRef()).current;
+  const ref = useRef(newPaymentRef());
+  const checking = useRef(false);
   const amount = Math.round((Number(pounds) || 0) * 100);
 
   const check = async () => {
+    if (checking.current) return;
+    checking.current = true;
     try {
-      const { status } = await fetchPaymentStatus(ref);
-      if (status === "paid" || status === "claimed") {
-        claimPayment(ref).catch(() => {});
-        onDone(`اتضاف ${formatEGP(amount)} لمحفظتك ✅`);
+      const payment = await fetchPaymentStatus(ref.current);
+      if (payment.status === "claimed" && payment.purpose === "wallet_topup") {
+        onDone(`اتضاف ${formatEGP(payment.amountPiasters)} لمحفظتك ✅`);
         onClose();
-      } else if (status === "failed") {
+      } else if (payment.status === "failed") {
+        ref.current = newPaymentRef();
         setStage("form");
         setError("عملية الدفع لم تكتمل — جرّب تاني");
       }
     } catch {
       /* keep waiting */
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -211,7 +217,7 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
     setError(null);
     setStage("opening");
     try {
-      const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref });
+      const { redirectUrl } = await createWalletTopup({ amountPiasters: amount, method, reference: ref.current });
       await Linking.openURL(redirectUrl);
       setStage("waiting");
     } catch (e) {
@@ -223,7 +229,7 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={[styles.backdrop]}>
-        <View style={[styles.sheet, { backgroundColor: c.background }]}>
+        <View style={[styles.sheet, { backgroundColor: c.background, paddingBottom: 20 + insets.bottom }]}>
           <View style={[styles.row, { justifyContent: "space-between", marginBottom: 16 }]}>
             <Text style={{ fontSize: 16, fontWeight: "900", color: c.onSurface }}>شحن رصيد AHO Pay</Text>
             <Pressable onPress={onClose} hitSlop={8} accessibilityLabel="إغلاق">
@@ -266,7 +272,7 @@ function TopUpSheet({ onClose, onDone }: { onClose: () => void; onDone: (msg: st
                 ))}
               </View>
               {!!error && <Text style={{ marginTop: 10, fontSize: 12, color: c.error, textAlign: "left" }}>{error}</Text>}
-              <Pressable onPress={start} disabled={amount < 1000 || stage === "opening"} style={[styles.primaryBtn, { marginTop: 18, opacity: amount < 1000 ? 0.5 : 1 }]}>
+              <Pressable onPress={start} disabled={amount < 1000 || amount > 2_000_000 || stage === "opening"} style={[styles.primaryBtn, { marginTop: 18, opacity: amount < 1000 ? 0.5 : 1 }]}>
                 {stage === "opening" ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{amount > 0 ? `اشحن ${formatEGP(amount)}` : "اشحن الآن"}</Text>}
               </Pressable>
               <Text style={{ marginTop: 8, fontSize: 11, color: c.onSurfaceVariant, textAlign: "center" }}>الحد الأدنى للشحن 10 ج.م · الدفع عبر بطاقة أو محفظة موبايل أو فوري</Text>
@@ -314,7 +320,7 @@ const styles = StyleSheet.create({
   chip: { height: 32, borderRadius: 99, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
   empty: { borderRadius: 16, borderWidth: 1, borderStyle: "dashed", padding: 24 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
-  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 36 },
+  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   amount: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
   quick: { height: 36, borderRadius: 99, borderWidth: 1, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
   primaryBtn: { height: 48, borderRadius: 12, backgroundColor: BRAND, alignItems: "center", justifyContent: "center" },

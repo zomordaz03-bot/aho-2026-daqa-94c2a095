@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@/components/Icon";
-import { claimPayment, createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
+import { createOrderPayment, createPlusPayment, fetchPaymentStatus, type EasyKashMethod } from "@/lib/easykash";
 import { plusApi, PLUS_PRICES } from "@/lib/plus";
 import { newPaymentRef } from "@/lib/checkout-total";
 import { formatEGP } from "@/lib/format";
@@ -45,31 +45,34 @@ export default function Payment() {
   const gatewayUrl = useRef<string | null>(null);
   const finished = useRef(false);
 
-  const done = useCallback(async () => {
+  const inFlight = useRef(false);
+  const done = useCallback(async (confirmedAmount: number) => {
     if (finished.current) return;
     if (isPlus) {
       const subscription = await plusApi.get();
       if (subscription?.status !== "active") return;
       await qc.invalidateQueries({ queryKey: ["plus"] });
       finished.current = true;
-      claimPayment(reference).catch(() => {});
       router.replace("/aho-plus");
       return;
     }
     finished.current = true;
-    claimPayment(reference).catch(() => {});
     await qc.invalidateQueries({ queryKey: ["orders"] });
-    router.replace({ pathname: "/order-success", params: { orderId, amount: String(amount), method: "card", pickup: params.pickup ?? "" } });
-  }, [amount, isPlus, orderId, params.pickup, qc, reference, router]);
+    router.replace({ pathname: "/order-success", params: { orderId, amount: String(confirmedAmount), method: "card", pickup: params.pickup ?? "" } });
+  }, [isPlus, orderId, params.pickup, qc, router]);
 
   const check = useCallback(
     async (manual = false) => {
-      if (!gatewayUrl.current || finished.current) return;
+      if (!gatewayUrl.current || finished.current || inFlight.current) return;
+      inFlight.current = true;
       setChecking(true);
       try {
-        const { status } = await fetchPaymentStatus(reference);
-        if (status === "paid" || status === "claimed") return void (await done());
-        if (status === "failed") {
+        const payment = await fetchPaymentStatus(reference);
+        const matches = isPlus
+          ? payment.purpose === "plus_subscription" && payment.metadata.plan === plan && payment.metadata.cycle === cycle
+          : payment.purpose === "order" && payment.metadata.orderId === orderId;
+        if (matches && payment.status === "claimed") return await done(payment.amountPiasters);
+        if (payment.status === "failed") {
           setStage("failed");
           setToast("عملية الدفع لم تكتمل — جرّب تاني أو اختار وسيلة أخرى");
         } else if (manual) {
@@ -78,10 +81,11 @@ export default function Payment() {
       } catch (e) {
         if (manual) setToast((e as Error).message);
       } finally {
+        inFlight.current = false;
         setChecking(false);
       }
     },
-    [done, reference],
+    [done, reference, isPlus, orderId, plan, cycle],
   );
 
   // Back from the browser → check right away, then keep polling while waiting.

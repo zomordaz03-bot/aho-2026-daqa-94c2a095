@@ -1,3 +1,4 @@
+import { mockFetch } from "./mock-fetch";
 import { afterEach, expect, test } from "bun:test";
 import { onlineManager } from "@tanstack/react-query";
 import { auth } from "../src/lib/api";
@@ -29,7 +30,7 @@ test("logout discards deferred actions instead of replaying them for the next us
   auth.clear();
   auth.set({ accessToken: "second" }, "second-user");
   let calls = 0;
-  globalThis.fetch = (async () => { calls++; return new Response("{}"); }) as typeof fetch;
+  globalThis.fetch = mockFetch(async () => { calls++; return new Response("{}"); });
   await flushQueue();
   expect(calls).toBe(0);
   expect(queuedActions()).toEqual([]);

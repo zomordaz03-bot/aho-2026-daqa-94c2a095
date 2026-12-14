@@ -179,53 +179,6 @@ export async function fetchWalletTransactions(): Promise<WalletTransaction[]> {
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 }
 
-/**
- * Top up the wallet. amount is integer piasters.
- * paymentRef (optional) is the gateway reference — when sent, an
- * Idempotency-Key is attached so the backend can never apply it twice.
- */
-export async function topUpWallet(
-  amount: number,
-  method = "card",
-  paymentRef?: string,
-): Promise<WalletState> {
-  const headers: Record<string, string> =
-    paymentRef ? { "Idempotency-Key": `topup-${paymentRef}` } : {};
-  try {
-    const res = await api<any>("/customer/wallet/topup", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ amount, method, paymentRef }),
-    });
-    const w = res?.data ?? res?.wallet ?? res;
-    const balance = Number(w?.balance);
-    if (Number.isFinite(balance)) {
-      return { balance, updatedAt: w?.updatedAt ?? new Date().toISOString(), source: "server" };
-    }
-  } catch {
-    /* fall back to local ledger */
-  }
-  const local = readLocal();
-  const now = new Date().toISOString();
-  const next: LocalWallet = {
-    balance: local.balance + amount,
-    updatedAt: now,
-    txs: [
-      {
-        id: `tx-${Date.now()}`,
-        title: "شحن رصيد AHO Pay",
-        amount,
-        type: "topup",
-        status: "completed",
-        createdAt: now,
-      },
-      ...local.txs,
-    ],
-  };
-  writeLocal(next);
-  return { balance: next.balance, updatedAt: now, source: "local" };
-}
-
 /** Record a wallet payment locally (used when the backend has no wallet endpoint). */
 export function recordLocalPayment(amount: number, title: string) {
   const local = readLocal();

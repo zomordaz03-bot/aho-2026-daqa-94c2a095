@@ -1,3 +1,4 @@
+import { mockFetch } from "./mock-fetch";
 import { expect, test } from "bun:test";
 import { APP_CONTENT_URL, PRODUCTION_API_URL, contentFlashDeals, createLaunchAdGate, fetchAppContent, parseAppContent } from "../src/lib/app-content-contract";
 
@@ -9,12 +10,12 @@ test("customer API and public feed use the official production domain", async ()
   expect(APP_CONTENT_URL).toBe("https://www.aho-eg.com/api/customer/app-content");
   let requested = "";
   let authorization: string | null = "not-called";
-  const fetcher: typeof fetch = async (input, init) => {
+  const fetcher = mockFetch(async (input, init) => {
     requested = String(input);
     authorization = new Headers(init?.headers).get("Authorization");
     expect(init?.credentials).toBe("omit");
     return Response.json(envelope([row]));
-  };
+  });
   expect((await fetchAppContent(fetcher)).length).toBe(1);
   expect(requested).toBe(APP_CONTENT_URL);
   expect(authorization).toBeNull();
@@ -51,7 +52,7 @@ test("successful empty feed remains empty and failure triggers fallback", async 
   expect(parseAppContent(envelope([]))).toEqual([]);
   expect(() => parseAppContent({ ok: false })).toThrow();
   expect(() => parseAppContent({ ok: true, data: {} })).toThrow();
-  const failed: typeof fetch = async () => Response.json({ ok: false }, { status: 503 });
+  const failed = mockFetch(async () => Response.json({ ok: false }, { status: 503 }));
   await expect(fetchAppContent(failed)).rejects.toThrow();
 });
 
