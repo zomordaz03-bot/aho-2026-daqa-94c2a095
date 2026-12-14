@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api";
 import { passwordLogin } from "@/lib/password-login";
 import loginLogo from "@/assets/aho-login-logo.png.asset.json";
 import { Button } from "@/components/ui/button";
+import { AppleWebButton } from "@/components/AppleWebButton";
 import { isSafeRedirect, peekRedirect } from "@/lib/redirect";
 import { clearPendingAuth } from "@/lib/otp";
 import { Loader2, Mail, ArrowRight, ArrowLeft, Lock, Eye, EyeOff, UserRound } from "lucide-react";
@@ -159,6 +160,15 @@ function LoginPage() {
             {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
             {!loading && <ArrowLeft className="size-5" />}
           </Button>
+          <AppleWebButton
+            disabled={loading}
+            onError={setError}
+            onDone={({ needsPhone }) => {
+              clearPendingAuth();
+              // The store and the rider need a number: a new Apple account adds it in the profile first.
+              window.location.replace(needsPhone ? "/profile" : backTo || "/home");
+            }}
+          />
           <div className="login-reference-register">
             <p className="login-reference-divider">معندكش حساب؟</p>
             <Button asChild variant="outline" className="login-reference-create">
