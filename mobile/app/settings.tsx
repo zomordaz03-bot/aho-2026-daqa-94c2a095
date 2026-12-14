@@ -16,9 +16,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { usePrefs, type Language, type ThemeMode } from "@/lib/prefs";
 import { dirIcon, reloadForDirection } from "@/lib/direction";
 import { usePushPermission } from "@/lib/push-permission";
+import { auth } from "@/lib/api";
+import { meQuery } from "@/lib/queries";
 
 const APP_VERSION = Constants.expoConfig?.version ?? "";
 
@@ -26,6 +29,9 @@ export default function Settings() {
   const theme = useTheme();
   const router = useRouter();
   const { t, language, setLanguage, theme: mode, setThemeMode } = usePrefs();
+  const me = useQuery({ ...meQuery(), enabled: auth.isAuthenticated });
+  // Google/Apple-only accounts (server says hasPassword: false) can add a password (U78).
+  const canAddPassword = (me.data as { hasPassword?: boolean } | undefined)?.hasPassword === false;
 
   const [toast, setToast] = useState<string | null>(null);
   const { status: pushStatus, busy, request, openSettings } = usePushPermission();
@@ -142,6 +148,18 @@ export default function Settings() {
         <Card mode="outlined" style={styles.card}>
           <List.Section>
             <List.Subheader>{t("الحساب والمساعدة", "Account & help")}</List.Subheader>
+            {canAddPassword && (
+              <>
+                <List.Item
+                  title={t("ضيف كلمة مرور لحسابك", "Add a password to your account")}
+                  description={t("عشان تدخل برقمك أو إيميلك من أي موبايل", "Sign in with your number or email on any phone")}
+                  descriptionNumberOfLines={2}
+                  left={(p) => <List.Icon {...p} icon="lock-plus-outline" />}
+                  onPress={() => router.push({ pathname: "/set-password", params: { from: "settings" } } as never)}
+                />
+                <Divider />
+              </>
+            )}
             <List.Item
               title={t("عناوين التوصيل", "Delivery addresses")}
               left={(p) => <List.Icon {...p} icon="map-marker-outline" />}

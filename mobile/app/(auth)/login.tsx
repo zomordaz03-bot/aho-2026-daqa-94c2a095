@@ -27,11 +27,13 @@ import { BackButton } from "@/components/BackButton";
 import { dirIcon } from "@/lib/direction";
 import { SocialLoginButtons, useSocialProviders } from "@/components/SocialLoginButtons";
 import { SOCIAL_BLOCK_H } from "@/lib/social-auth";
+import { routeAfterSocial } from "@/lib/after-sign-in";
+import type { SocialResult } from "@/lib/social-login";
 import { PHONE_LOGIN_ENABLED, identifierCopy, identifierError, parseLoginIdentifier } from "../../../shared/login-identifier";
 
 /**
  * Same flow as the website: email (or, once U75 is live, Egyptian mobile) + password,
- * without a login OTP. Google/Apple when AHO enables them (U74).
+ * without a login OTP. Google/Apple when AHO enables them (U74, Apple on Android: U78).
  */
 export default function Login() {
   const router = useRouter();
@@ -91,15 +93,11 @@ export default function Login() {
     }
   };
 
-  const afterSocial = async (result: { needsPhone: boolean }) => {
-    if (result.needsPhone) {
-      clearPendingAuth();
-      await qc.invalidateQueries();
-      const target = redirect ?? takePushRoute()?.path;
-      router.replace(target ? { pathname: "/complete-phone", params: { redirect: target } } : "/complete-phone");
-      return;
-    }
-    await enterApp();
+  /** Phone first, then (once) a password for social-only accounts, then home. */
+  const afterSocial = async (result: SocialResult) => {
+    clearPendingAuth();
+    await qc.invalidateQueries();
+    routeAfterSocial(router, result, redirect ?? takePushRoute()?.path);
   };
 
   return (
