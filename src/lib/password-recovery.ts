@@ -1,10 +1,16 @@
 import { z } from "zod";
+import { forgotPasswordBody, parseResetTarget, resetErrorText, resetPasswordBody, RESET_FIELD, type ResetTarget } from "../../shared/password-reset";
 
-const emailSchema = z.string().trim().toLowerCase().email().max(254);
 export const recoveryCodeSchema = z.string().trim().regex(/^\d{6}$/);
 export const recoveryPasswordSchema = z.string().min(8);
 
-async function recoveryRequest(path: string, payload: object) {
+function targetOf(identifier: string): ResetTarget {
+  const target = parseResetTarget(identifier);
+  if (!target) throw new Error(RESET_FIELD.invalid);
+  return target;
+}
+
+async function recoveryRequest(path: string, payload: object, target: ResetTarget) {
   // Recovery is public: do not attach or refresh a saved account's credentials.
   const response = await fetch(`/api/proxy/auth/${path}`, {
     method: "POST",
@@ -14,23 +20,25 @@ async function recoveryRequest(path: string, payload: object) {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body || body.ok === false || body.success === false) {
-    throw new Error(body?.message || (typeof body?.error === "string" ? body.error : null) || "تعذر إكمال الطلب. حاول مرة أخرى.");
+    const message = body?.message || (typeof body?.error === "string" ? body.error : null) || undefined;
+    const reason = typeof body?.reason === "string" ? body.reason : typeof body?.code === "string" ? body.code : undefined;
+    throw new Error(resetErrorText(target, response.ok ? 400 : response.status, reason, message));
   }
   return body.data ?? body;
 }
 
-export async function requestPasswordCode(email: string) {
-  const result = await recoveryRequest("forgot-password", { email: emailSchema.parse(email) });
+/** Email gets the code by email, an Egyptian mobile gets it on WhatsApp. */
+export async function requestPasswordCode(identifier: string) {
+  const target = targetOf(identifier);
+  const result = await recoveryRequest("forgot-password", forgotPasswordBody(target), target);
   return {
+    target,
     expiresInSeconds: typeof result.expiresInSeconds === "number" ? result.expiresInSeconds : undefined,
     resendAfterSeconds: typeof result.resendAfterSeconds === "number" ? result.resendAfterSeconds : 45,
   };
 }
 
-export async function resetPasswordWithCode(email: string, code: string, newPassword: string) {
-  await recoveryRequest("reset-password", {
-    email: emailSchema.parse(email),
-    code: recoveryCodeSchema.parse(code),
-    newPassword: recoveryPasswordSchema.parse(newPassword),
-  });
+export async function resetPasswordWithCode(identifier: string, code: string, newPassword: string) {
+  const target = targetOf(identifier);
+  await recoveryRequest("reset-password", resetPasswordBody(target, recoveryCodeSchema.parse(code), recoveryPasswordSchema.parse(newPassword)), target);
 }

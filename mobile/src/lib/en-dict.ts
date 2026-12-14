@@ -1,5 +1,17 @@
 // English translations of the app's Arabic UI strings (regenerate with the translation script).
 export const EN: Record<string, string> = {
+ "تعديل الإيميل أو الرقم": "Change email or number",
+ "البريد الإلكتروني أو رقم الموبايل": "Email or mobile number",
+ "اكتب إيميلك أو رقم موبايلك. لو كتبت الإيميل هيوصلك الكود على الإيميل، ولو كتبت الموبايل هيوصلك على واتساب.": "Enter your email or mobile number. An email gets the code by email; a mobile number gets it on WhatsApp.",
+ "اكتب بريد إلكتروني صحيح أو رقم موبايل مصري (01xxxxxxxxx).": "Enter a valid email or an Egyptian mobile number (01xxxxxxxxx).",
+ "الكود غلط. راجعه واكتبه تاني.": "Wrong code. Check it and try again.",
+ "الكود خلصت صلاحيته. اطلب كود جديد.": "The code has expired. Request a new one.",
+ "محاولات كتير غلط. اطلب كود جديد.": "Too many wrong attempts. Request a new code.",
+ "استنى شوية قبل ما تطلب كود تاني.": "Please wait a moment before requesting another code.",
+ "إرسال واتساب واقف دلوقتي. جرّب بعد شوية، أو استخدم الإيميل.": "WhatsApp sending is down right now. Try later, or use your email.",
+ "الاستعادة برقم الموبايل لسه بتتفعّل. استخدم الإيميل اللي سجّلت بيه دلوقتي.": "Reset by mobile number is not available yet. Use the email you registered with for now.",
+ "محاولات كتير. استنى شوية وجرّب تاني.": "Too many attempts. Wait a bit and try again.",
+ "تعذر إكمال الطلب. حاول مرة أخرى.": "Could not complete the request. Please try again.",
  "توثيق رقم الموبايل": "Verify your phone number",
  "وثّق رقمك بكود على واتساب علشان تكون جاهز لأول طلب. تقدر تعمل ده في أي وقت من حسابي، من غير ما تعمل طلب.": "Verify your number with a WhatsApp code to be ready for your first order. You can do this anytime from your profile without placing an order.",
  "قبل أول طلب، وثّق رقم موبايلك على واتساب علشان نقدر نتواصل معاك بخصوص الطلب.": "Before your first order, verify your phone on WhatsApp so we can contact you about your order.",

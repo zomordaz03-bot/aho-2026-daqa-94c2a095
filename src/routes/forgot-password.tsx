@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Mail, ShieldCheck } fro
 import { AhoLogo } from "@/components/AhoLogo";
 import { Button } from "@/components/ui/button";
 import { requestPasswordCode, resetPasswordWithCode } from "@/lib/password-recovery";
+import { RESET_FIELD, resetSentText } from "../../shared/password-reset";
 
 export const Route = createFileRoute("/forgot-password")({
   ssr: false,
@@ -39,19 +40,15 @@ function ForgotPasswordPage() {
 
   async function sendCode() {
     if (busy || cooldown > 0) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("اكتب البريد الإلكتروني اللي سجّلت بيه بشكل صحيح.");
-      return;
-    }
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await requestPasswordCode(email);
-      setEmail(email.trim().toLowerCase());
+      setEmail(result.target.kind === "email" ? result.target.email : result.target.phone);
       setCode("");
       setCooldown(Math.max(0, result.resendAfterSeconds));
       setExpires(result.expiresInSeconds);
       setStep("code");
-      setNotice("لو فيه حساب بالإيميل ده، هيوصلك كود الاستعادة. راجع الوارد والرسائل غير المرغوب فيها.");
+      setNotice(resetSentText(result.target));
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر طلب الكود. حاول مرة أخرى.");
     } finally { setBusy(false); }
@@ -88,16 +85,16 @@ function ForgotPasswordPage() {
         <h1 className="text-2xl font-black">{step === "done" ? "تم تغيير كلمة المرور" : step === "email" ? "نسيت كلمة المرور؟" : "كود التحقق وكلمة المرور الجديدة"}</h1>
         {step === "done" ? (
           <div className="mt-4 space-y-6">
-            <p className="text-sm text-muted-foreground">تقدر دلوقتي تسجّل دخولك بإيميلك وكلمة المرور الجديدة.</p>
+            <p className="text-sm text-muted-foreground">تقدر دلوقتي تسجّل دخولك بإيميلك أو رقم موبايلك وكلمة المرور الجديدة.</p>
             <Button asChild className="h-12 w-full"><Link to="/login">تسجيل الدخول</Link></Button>
           </div>
         ) : (
           <form onSubmit={submit} className="mt-5 space-y-5">
             {step === "email" ? (
               <>
-                <p className="text-sm leading-7 text-muted-foreground">اكتب إيميل حسابك عشان تطلب كود استعادة كلمة المرور.</p>
-                <label className="block text-sm font-semibold">البريد الإلكتروني
-                  <input className={inputClass} type="email" dir="ltr" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" disabled={busy} required />
+                <p className="text-sm leading-7 text-muted-foreground">{RESET_FIELD.intro}</p>
+                <label className="block text-sm font-semibold">{RESET_FIELD.label}
+                  <input className={inputClass} type="text" dir="ltr" autoComplete="username" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={RESET_FIELD.placeholder} disabled={busy} required />
                 </label>
               </>
             ) : (
@@ -124,7 +121,7 @@ function ForgotPasswordPage() {
             {step === "code" && (
               <div className="flex flex-wrap justify-between gap-2">
                 <Button type="button" variant="link" disabled={busy || cooldown > 0} onClick={sendCode}>{cooldown > 0 ? `إعادة الإرسال بعد ${cooldown} ثانية` : "إعادة إرسال الكود"}</Button>
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => { setStep("email"); setCode(""); setError(""); setNotice(""); setPassword(""); setConfirm(""); setCooldown(0); }}>تعديل الإيميل</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => { setStep("email"); setCode(""); setError(""); setNotice(""); setPassword(""); setConfirm(""); setCooldown(0); }}>تعديل الإيميل أو الرقم</Button>
               </div>
             )}
           </form>
