@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text as RNText, View } from "react-native";
 import {
@@ -5,7 +6,6 @@ import {
   Button,
   Card,
   Divider,
-  Snackbar,
   Surface,
   Text,
   useTheme,
@@ -132,9 +132,9 @@ export default function Receipt() {
         </Button>
       </Surface>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { api } from "@/lib/api";
 import { CheckoutVerificationDialog } from "@/components/CheckoutVerificationDialog";
 import { PhoneVerificationHint } from "@/components/ProfilePhoneVerification";
@@ -7,7 +8,7 @@ import { newPaymentRef } from "@/lib/checkout-total";
 import { basketSignature, createOrderSubmitGuard } from "@/lib/order-submit";
 import { useEffect, useMemo, useRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Snackbar, useTheme } from "react-native-paper";
+import { useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -258,7 +259,7 @@ export default function QuickOrder() {
       </SafeAreaView>
 
       <CheckoutVerificationDialog flow={verification} />
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>{toast}</Snackbar>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>{toast}</AppSnackbar>
     </View>
   );
 }

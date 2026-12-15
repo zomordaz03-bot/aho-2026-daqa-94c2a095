@@ -1,3 +1,5 @@
+import { useResetCooldown } from "@/lib/use-reset-cooldown";
+import { normalizeResetCode } from "../../../shared/password-reset";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Button, HelperText, IconButton, Text, TextInput, useTheme } from "react-native-paper";
@@ -6,14 +8,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { usePrefs } from "@/lib/prefs";
 import { ACCENT, BRAND } from "@/lib/theme";
-import { api } from "@/lib/api";
-import { EMAIL_RE } from "@/lib/otp";
+import { api, ApiError } from "@/lib/api";
+import { forgotPasswordBody, parseResetTarget, resetErrorText, resetPasswordBody, resetSentText, RESET_FIELD, type ResetTarget } from "../../../shared/password-reset";
 import { BackButton } from "@/components/BackButton";
 import { validNewPassword } from "@/lib/native-security";
 
 type Step = "email" | "code" | "done";
 
-/** Forgot password: email → 6-digit code + new password → done (matches the live server). */
+/** Forgot password: email (code by email) or mobile (code on WhatsApp) → 6-digit code + new password → done. */
 export default function ForgotPassword() {
   const router = useRouter();
   const theme = useTheme();
@@ -21,40 +23,52 @@ export default function ForgotPassword() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [pass, setPass] = useState("");
+  const { cooldown, startCooldown } = useResetCooldown(email);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const value = email.trim().toLowerCase();
-  const fail = (e: unknown) => {
-    const err = e as { message?: string; status?: number };
-    setError(err.status === 404 ? t("الخدمة دي بتتفعّل على السيرفر حاليًا — حاول بعد شوية.", "Coming soon — please try later.") : err.message || t("حصلت مشكلة، حاول تاني", "Something went wrong"));
+  const [target, setTarget] = useState<ResetTarget | null>(null);
+  const fail = (e: unknown, to: ResetTarget | null) => {
+    const status = e instanceof ApiError ? e.status : (e as { status?: number })?.status ?? 0;
+    const reason = e instanceof ApiError ? e.reason : undefined;
+    setError(resetErrorText(to, status, reason, (e as { message?: string })?.message));
   };
 
   async function send() {
-    if (!EMAIL_RE.test(value)) return setError(t("اكتب البريد اللي سجّلت بيه", "Enter your registered email"));
+    if (busy || cooldown) return;
+    const to = parseResetTarget(email);
+    if (!to) return setError(RESET_FIELD.invalid);
     setBusy(true);
     setError(null);
     try {
-      await api("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: value }), retry: false });
+      const result = await api<{ resendAfterSeconds?: number }>("/auth/forgot-password", { method: "POST", body: JSON.stringify(forgotPasswordBody(to)), authenticated: false, retry: false });
+      startCooldown(result?.resendAfterSeconds);
+      setCode("");
+      setTarget(to);
       setStep("code");
     } catch (e) {
-      fail(e);
+      fail(e, to);
     } finally {
       setBusy(false);
     }
   }
 
   async function reset() {
+    if (busy) return;
+    if (pass !== confirm) return setError(t("كلمتا المرور غير متطابقتين", "Passwords do not match."));
+    if (!target) return setStep("email");
     if (!/^\d{6}$/.test(code.trim())) return setError(t("اكتب الكود اللي وصلك (6 أرقام)", "Enter the 6-digit code"));
     if (!validNewPassword(pass)) return setError(t("الباسورد لازم يكون 8 حروف على الأقل", "Password must be at least 8 characters"));
     setBusy(true);
     setError(null);
     try {
-      await api("/auth/reset-password", { method: "POST", body: JSON.stringify({ email: value, code: code.trim(), newPassword: pass }), retry: false });
+      await api("/auth/reset-password", { method: "POST", body: JSON.stringify(resetPasswordBody(target, code.trim(), pass)), authenticated: false, retry: false });
+      setCode(""); setPass(""); setConfirm("");
       setStep("done");
     } catch (e) {
-      fail(e);
+      fail(e, target);
     } finally {
       setBusy(false);
     }
@@ -77,10 +91,10 @@ export default function ForgotPassword() {
               <>
                 <Text variant="titleLarge" style={styles.title}>{t("نسيت كلمة المرور؟", "Forgot your password?")}</Text>
                 <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {t("اكتب البريد اللي سجّلت بيه، وهنبعتلك كود تغيّر بيه الباسورد.", "Enter your email and we'll send you a code.")}
+                  {RESET_FIELD.intro}
                 </Text>
-                <TextInput mode="outlined" label={t("البريد الإلكتروني", "Email")} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-                <Button mode="contained" buttonColor={ACCENT} textColor="#1F1300" loading={busy} disabled={busy} onPress={send}>
+                <TextInput mode="outlined" label={RESET_FIELD.label} placeholder={RESET_FIELD.placeholder} editable={!busy} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" />
+                <Button mode="contained" buttonColor={ACCENT} textColor="#1F1300" loading={busy} disabled={busy || cooldown > 0} onPress={send}>{cooldown > 0 && cooldown + " · "}
                   {t("ابعت الكود", "Send code")}
                 </Button>
               </>
@@ -89,14 +103,16 @@ export default function ForgotPassword() {
               <>
                 <Text variant="titleLarge" style={styles.title}>{t("اكتب الكود والباسورد الجديد", "Enter code and new password")}</Text>
                 <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {t(`بعتنا كود من 6 أرقام على ${value} (صالح 10 دقايق). لو مش لاقيه بُص في الـ Spam.`, `We sent a 6-digit code to ${value}.`)}
+                  {target ? resetSentText(target) : null}
                 </Text>
-                <TextInput mode="outlined" label={t("الكود", "Code")} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} />
+                <TextInput mode="outlined" label={t("الكود", "Code")} value={code} onChangeText={(v) => setCode(normalizeResetCode(v))} keyboardType="number-pad" maxLength={6} />
                 <TextInput mode="outlined" label={t("الباسورد الجديد (8 حروف على الأقل)", "New password (8+ chars)")} value={pass} onChangeText={setPass} secureTextEntry autoCapitalize="none" />
+                <TextInput mode="outlined" label={t("تأكيد كلمة المرور", "Confirm password")} value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" />
                 <Button mode="contained" buttonColor={ACCENT} textColor="#1F1300" loading={busy} disabled={busy} onPress={reset}>
                   {t("غيّر الباسورد", "Change password")}
                 </Button>
-                <Button disabled={busy} onPress={send}>{t("ابعت الكود تاني", "Resend code")}</Button>
+                <Button disabled={busy || cooldown > 0} onPress={send}>{cooldown > 0 && cooldown + " · "}{t("ابعت الكود تاني", "Resend code")}</Button>
+                <Button disabled={busy} onPress={() => { setStep("email"); setCode(""); setPass(""); setConfirm(""); setError(null); }}>{t("تعديل الإيميل أو الرقم", "Change email or number")}</Button>
               </>
             )}
             {step === "done" && (

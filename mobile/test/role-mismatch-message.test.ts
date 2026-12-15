@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ApiError, errorReason } from "../src/lib/api";
+import { api, ApiError, errorReason } from "../src/lib/api";
 import { describeError } from "../src/lib/errors";
 import { tr } from "../src/lib/translate-core";
 
@@ -30,4 +30,15 @@ describe("backend role mismatch is shown as the server explains it", () => {
     expect(tr("الحساب ده مسجل كتاجر أو مندوب، فمش بيشتغل في تطبيق العميل.", "en"))
       .toBe("This account is registered as a store or a rider, so it doesn't work in the customer app.");
   });
+});
+
+
+it("a rejected WhatsApp code is not reported as a successful reset", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = Object.assign(async () => Response.json({ success: false, error: { code: "OTP_INVALID" } }), original);
+    await expect(api("/auth/reset-password", { method: "POST", authenticated: false, retry: false })).rejects.toMatchObject({ reason: "OTP_INVALID" });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

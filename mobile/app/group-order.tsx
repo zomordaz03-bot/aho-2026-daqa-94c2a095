@@ -1,7 +1,8 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Appbar, Button, Card, Snackbar, Text, TextInput, useTheme } from "react-native-paper";
+import { Appbar, Button, Card, Text, TextInput, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useCart } from "@/lib/cart";
@@ -152,9 +153,9 @@ export default function GroupOrderIntro() {
         </Card>
       </ScrollView>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

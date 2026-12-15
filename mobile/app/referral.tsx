@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { referralShareMessage } from "../../shared/app-download";
@@ -7,7 +8,6 @@ import {
   Button,
   Card,
   Divider,
-  Snackbar,
   Text,
   TextInput,
   useTheme,
@@ -132,9 +132,9 @@ export default function Referral() {
         </Card>
       </View>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

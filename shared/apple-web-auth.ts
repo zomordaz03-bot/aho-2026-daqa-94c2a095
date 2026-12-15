@@ -7,10 +7,11 @@
  * (U78). The id_token carries SHA-256(nonce); only the device that started the
  * sign-in knows the raw nonce, so a token caught on the way back is useless.
  *
- * Off until AHO fills APPLE_WEB_SERVICES_ID — do that only after the Services
- * ID exists in Apple Developer AND the backend accepts it as an audience.
+ * Services ID "AHO Web" created in Apple Developer (team 9F3634R8J9) with the
+ * return URL below. The backend must accept it as an audience (B10); until
+ * then Apple sign-in on Android shows the "not available yet" message.
  */
-export const APPLE_WEB_SERVICES_ID = "";
+export const APPLE_WEB_SERVICES_ID = "com.aho.mohamedessa.web";
 
 /** Apple posts the Android sign-in result here (registered as Return URL). */
 export const APPLE_WEB_REDIRECT_URI = "https://www.aho-eg.com/api/auth/apple-callback";

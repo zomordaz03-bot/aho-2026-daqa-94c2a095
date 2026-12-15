@@ -1,6 +1,7 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Snackbar, useTheme } from "react-native-paper";
+import { useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -203,9 +204,9 @@ export default function Payment() {
         </Pressable>
       </ScrollView>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={4000}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={4000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

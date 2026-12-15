@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@/components/Icon";
@@ -92,7 +93,7 @@ export default function AreaPicker({ zones, governorate, zoneId, onGovernorate, 
       )}
       {!!error && <Text style={{ color: c.error, fontSize: 12 }}>{error}</Text>}
 
-      <Modal visible={open !== null} animationType="slide" onRequestClose={close}>
+      <SafeModal visible={open !== null} animationType="slide" onRequestClose={close}>
         <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={["top", "bottom"]}>
           <View style={styles.sheetHead}>
             <Pressable onPress={close} hitSlop={12} accessibilityLabel="رجوع" accessibilityRole="button">
@@ -171,7 +172,7 @@ export default function AreaPicker({ zones, governorate, zoneId, onGovernorate, 
             />
           )}
         </SafeAreaView>
-      </Modal>
+      </SafeModal>
     </View>
   );
 }

@@ -1,4 +1,5 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeModal } from "@/components/SafeModal";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "react-native-paper";
 import { MaterialCommunityIcons } from "@/components/Icon";
 import { AppImage } from "@/components/AppImage";
@@ -152,7 +153,7 @@ export function UpdatesSheet({ visible, onClose, status, storeName, createdAt, p
   const cur = (pickup ? PICKUP_RANK : RANK)[status] ?? 0;
   const time = createdAt ? new Date(createdAt).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" }) : "";
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SafeModal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
       <View style={[s.sheet, { backgroundColor: c.surface }]}>
         <View style={[s.grab, { backgroundColor: c.outlineVariant }]} />
@@ -178,7 +179,7 @@ export function UpdatesSheet({ visible, onClose, status, storeName, createdAt, p
           );
         })}
       </View>
-    </Modal>
+    </SafeModal>
   );
 }
 

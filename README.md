@@ -36,7 +36,7 @@ bun run dev        # http://localhost:8080
 | الأمر | الغرض |
 | --- | --- |
 | `bun run dev` | تشغيل طبقة الويب محليًا |
-| `bun run build` | بناء إنتاج |
+| `bun run build` | بناء نسخة الإنتاج من تطبيق الويب |
 | `bun run lint` | فحص الكود |
 | `cd mobile && bun start` | تشغيل تطبيق العميل |
 | `cd mobile && bunx vitest run` | اختبارات تطبيق العميل |

@@ -1,3 +1,4 @@
+import { codeRequestAccepted } from "../../shared/code-delivery";
 // Client helpers for the email OTP step (code is sent by email via Resend).
 import type { User } from "@/lib/types";
 
@@ -62,6 +63,14 @@ export function clearPendingAuth() {
 
 /** The official backend issues and checks the registration code; it must precede /auth/register. */
 export async function requestRegisterCode(email: string) {
-  const { api } = await import("@/lib/api");
-  return api("/auth/request-otp", { method: "POST", body: JSON.stringify({ email, purpose: "register" }) });
+  const res = await fetch("/api/proxy/auth/request-otp", {
+    method: "POST", credentials: "omit",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), purpose: "register" }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !codeRequestAccepted(body)) {
+    throw new Error(typeof body?.message === "string" && body.message ? body.message : "تعذر إرسال الكود");
+  }
+  return body.data ?? body;
 }

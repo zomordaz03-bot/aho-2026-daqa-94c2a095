@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { FlatList, StyleSheet, View } from "react-native";
@@ -8,7 +9,6 @@ import {
   Chip,
   IconButton,
   Portal,
-  Snackbar,
   Text,
   useTheme,
 } from "react-native-paper";
@@ -154,9 +154,9 @@ export default function Addresses() {
           onConfirm={() => { if (confirmDelete) remove.mutate(confirmDelete._id); }} />
       </Portal>
 
-      <Snackbar visible={Boolean(toast)} onDismiss={() => setToast(null)} duration={2500}>
+      <AppSnackbar visible={Boolean(toast)} onDismiss={() => setToast(null)} duration={2500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

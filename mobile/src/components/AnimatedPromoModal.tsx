@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Easing, Modal, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Button, IconButton, Text, useTheme } from "react-native-paper";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,7 +47,7 @@ export function AnimatedPromoModal({ image, title, logo, onClose, onNext, onOrde
     animation.start();
     return () => animation.stop();
   }, [image, active, reduce, enter, fall, pulse]);
-  return <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+  return <SafeModal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View accessibilityViewIsModal style={[styles.backdrop, { backgroundColor: c.backdrop, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
       {!reduce && active && <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
         {PIECES.map((piece, i) => <Animated.View key={i} style={[styles.piece, { left: `${piece.x}%`, backgroundColor: piece.color, opacity: fall.interpolate({ inputRange: [0, .04, .85, 1], outputRange: [0, .8, .65, 0] }), transform: [
@@ -65,7 +66,7 @@ export function AnimatedPromoModal({ image, title, logo, onClose, onNext, onOrde
         {total > 1 && <View style={styles.pagination}><View style={styles.dots}>{Array.from({ length: total }, (_, i) => <View key={i} style={[styles.dot, { backgroundColor: i === index ? ACCENT : BRAND_ON, opacity: i === index ? 1 : .45 }]} />)}</View>{onNext && <Button textColor={BRAND_ON} onPress={onNext}>{t("التالي", "Next")}</Button>}</View>}
       </Animated.View>
     </View>
-  </Modal>;
+  </SafeModal>;
 }
 const styles = StyleSheet.create({
   storeIdentity: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 8, marginBottom: 8 }, storeLogo: { width: 44, height: 44 },

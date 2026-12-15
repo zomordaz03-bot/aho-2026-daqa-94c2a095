@@ -1,7 +1,8 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { Appbar, Button, HelperText, Snackbar, Text, TextInput, useTheme } from "react-native-paper";
+import { Appbar, Button, HelperText, Text, TextInput, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -342,9 +343,9 @@ export default function AddressForm() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Snackbar visible={Boolean(toast)} onDismiss={() => setToast(null)} duration={3000}>
+      <AppSnackbar visible={Boolean(toast)} onDismiss={() => setToast(null)} duration={3000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

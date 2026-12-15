@@ -1,3 +1,4 @@
+import { codeRequestAccepted } from "../../../shared/code-delivery";
 import { useSyncExternalStore } from "react";
 import { getDeviceId } from "./device-id";
 import { KEYS, accountGeneration, accountOwner, bindAccount, clearAccountData } from "./storage";
@@ -24,7 +25,7 @@ const TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 
 export type AuthTokens = { accessToken?: string; refreshToken?: string };
-export type Envelope<T> = { ok?: boolean; data?: T; message?: unknown; error?: unknown };
+export type Envelope<T> = { ok?: boolean; success?: boolean; data?: T; message?: unknown; error?: unknown };
 
 /** Turns any server error shape (string, {message}, {code}) into readable Arabic text. */
 export function errorText(body: unknown, fallback: string): string {
@@ -46,7 +47,7 @@ export function errorReason(body: unknown): string | undefined {
   const nested = [o, o["error"], o["data"]]
     .filter((v): v is Record<string, unknown> => Boolean(v) && typeof v === "object");
   for (const v of nested) {
-    const r = v["reason"];
+    const r = v["reason"] ?? v["code"];
     if (typeof r === "string" && r.trim()) return r.trim();
   }
   return undefined;
@@ -385,7 +386,12 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   }
 
   if (generation !== accountGeneration()) throw new ApiError("تعذّر تنفيذ الطلب", 0);
-  if (!res.ok || body?.ok === false) {
+  const requestingCode = path === "/auth/request-otp" || path === "/auth/forgot-password";
+  if (requestingCode && res.ok && !codeRequestAccepted(body)) {
+    throw new ApiError("تعذر إرسال الكود", res.status, errorReason(body));
+  }
+  const recovery = path === "/auth/forgot-password" || path === "/auth/reset-password";
+  if (!res.ok || body?.ok === false || body?.success === false || (recovery && res.status !== 204 && (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length))) {
     const error = new ApiError(
       errorText(body, res.status === 401 ? "البريد أو كلمة المرور غير صحيحة" : `فشل الطلب (${res.status})`),
       res.status,

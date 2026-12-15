@@ -1,6 +1,7 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Snackbar, useTheme } from "react-native-paper";
+import { useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -146,7 +147,7 @@ export default function AhoPlus() {
           </Pressable>
         </View>
       )}
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast}</Snackbar>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast}</AppSnackbar>
     </SafeAreaView>
   );
 }

@@ -26,3 +26,12 @@ export function createOrderSubmitGuard(makeKey: () => string) {
 export function basketSignature(storeId: string | null | undefined, lines: { productId: string; quantity: number; options?: string[] }[], extra = ""): string {
   return [storeId ?? "", ...lines.map((l) => `${l.productId}x${l.quantity}:${(l.options ?? []).join("|")}`), extra].join(";");
 }
+
+// Sign the actual request, including options, prescription, coupon and tip.
+// Keep the reference in memory until this checkout succeeds or changes.
+export function orderAttempt<T extends { paymentMethod: string }>(
+  guard: ReturnType<typeof createOrderSubmitGuard>, payload: T, amount: number,
+) {
+  const idempotencyKey = guard.keyFor(JSON.stringify([payload, amount]));
+  return { idempotencyKey, paymentRef: payload.paymentMethod === "card" ? idempotencyKey : undefined };
+}

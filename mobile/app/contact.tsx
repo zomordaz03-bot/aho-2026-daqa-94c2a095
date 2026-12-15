@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import {
@@ -15,7 +16,6 @@ import {
   Divider,
   List,
   SegmentedButtons,
-  Snackbar,
   Text,
   TextInput,
   useTheme,
@@ -173,9 +173,9 @@ export default function Contact() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

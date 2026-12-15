@@ -274,6 +274,63 @@
   .login-reference-help { height: 24px; margin-top: 2px; }
 }
 
+/* Preview-only presentation of the approved dark AHO login direction. */
+.login-reference-new {
+  --login-header: #06122f;
+  --login-surface: #0b1b4d;
+  --login-text: #ffffff;
+  --login-muted: #c4d3f2;
+  --login-field: #162957;
+  --login-outline: #52699b;
+  --login-ring: #253e79;
+  --login-warm-ring: #976426;
+  --login-shadow: 0 8px 28px #003cdd50;
+  min-height: 560px;
+  background: radial-gradient(ellipse at 50% 20%, #123575 0%, var(--login-header) 65%);
+}
+.login-reference-new .login-reference-header { flex-basis: 32%; color: var(--login-text); }
+.login-reference-new .login-reference-back { color: var(--login-text); background: #ffffff14; border: 1px solid var(--login-ring); }
+.login-reference-new .login-reference-logo { background: #ffffff0d; border: 1px solid #8caaff47; box-shadow: 0 0 40px #003cdd40, inset 0 0 24px #ffffff08; backdrop-filter: blur(12px); }
+.login-reference-new .login-reference-body { background: linear-gradient(160deg, #102554, var(--login-surface) 65%); border-top: 1px solid var(--login-ring); }
+.login-reference-new .login-reference-title { margin-bottom: 4px; }
+.login-reference-new .login-reference-input { transition: border-color .2s, box-shadow .2s; }
+.login-reference-new .login-reference-input:focus { border-color: var(--brand-accent); box-shadow: 0 0 0 3px #ff950026; }
+.login-reference-new .login-reference-eye { color: var(--login-muted); }
+.login-reference-new .login-reference-eye:hover { background: #ffffff14; color: var(--login-text); }
+.login-reference-new .login-reference-submit { position: relative; overflow: hidden; color: var(--brand-foreground); background: linear-gradient(110deg, var(--brand) 0%, #154de1 75%, #aa5800 100%); border: 1px solid #6389f2; }
+.login-reference-new .login-reference-submit:hover { filter: brightness(1.12); }
+.login-reference-new .login-reference-create { background: #ffffff06; border-color: #8198c5; }
+.login-reference-new .login-reference-create:hover { background: #ffffff12; color: var(--login-text); }
+.login-reference-new .login-reference-forgot:hover, .login-reference-new .login-reference-help:hover { color: var(--login-text); }
+.login-reference-new .text-destructive { color: #ffaaa3; }
+.login-reference-social { margin-top: 12px; }
+.login-reference-social .login-reference-divider { margin-bottom: 8px; }
+.login-reference-social-row { display: grid; grid-template-columns: repeat(2, minmax(140px, 1fr)); gap: 8px; }
+.login-reference-social-row button { width: 100%; height: 44px; border-radius: 16px; padding-inline: 12px; opacity: 1; }
+.login-reference-google { background: #131314; border: 1px solid #8e918f; color: #e3e3e3; font-size: 14px; line-height: 20px; font-weight: 500; gap: 10px; }
+.login-reference-apple { background: #fff; border: 1px solid #fff; color: #000; font-size: 18.9px; font-weight: 500; }
+.login-reference-social-note { margin-top: 8px; color: var(--login-muted); font-size: 11px; line-height: 18px; text-align: center; }
+.login-reference-new .login-reference-body { overflow-y: auto; }
+@media (max-width: 359px) { .login-reference-new .login-reference-body { padding-inline: 16px; } .login-reference-apple { font-size: 17.2px; } .login-reference-social-row button { height: 40px; } }
+@media (max-height: 740px) {
+  .login-reference-new:has(.login-reference-social) .login-reference-header { flex-basis: 21%; }
+  .login-reference-new:has(.login-reference-social) .login-reference-logo { width: 150px; height: 76px; }
+  .login-reference-new:has(.login-reference-social) .login-reference-slogan { margin-top: 4px; }
+  .login-reference-new:has(.login-reference-social) .login-reference-body { align-items: safe center; }
+}
+@media (min-width: 700px) and (min-height: 741px) {
+  .login-reference-new .login-reference-header { flex-basis: 36%; }
+}
+@media (max-height: 740px) {
+  .login-reference-new .login-reference-header { flex-basis: 27%; }
+}
+@media (max-height: 600px) {
+  .login-reference-new .login-reference-header { flex-basis: 23%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-reference-new .login-reference-input { transition: none; }
+}
+
 @keyframes store-sheet-pop { 0% { opacity: 0; transform: translateY(24px) scale(.9); } 70% { opacity: 1; transform: translateY(-4px) scale(1.02); } 100% { opacity: 1; transform: none; } }
 @keyframes store-float { 0% { opacity: 0; transform: translate3d(0, 120%, 0) scale(.6) rotate(-12deg); } 15% { opacity: 1; } 70% { opacity: .9; } 100% { opacity: 0; transform: translate3d(18px, -260%, 0) scale(1.05) rotate(14deg); } }
 @utility store-sheet-pop { animation: store-sheet-pop .45s cubic-bezier(.2,.9,.3,1.2) both; }

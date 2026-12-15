@@ -1,3 +1,12 @@
+## Preview social sign-in (15 December 2026)
+- [x] Show Google and Apple buttons on the preview login screen, explicitly labelled as presentation-only; preserve official AHO accounts and native sign-in.
+- [ ] Actual browser sign-in awaits the owner's choice and verified Google web origins / Apple Services ID and return URL. No Cloud Auth provider changes.
+
+## Test APK 2.2.12 (15 December 2026)
+- [x] Clean temporary staging build from current source; mobile tests 340/340 pass. Fixed the AppSnackbar self-import that stopped the release JS bundle.
+- [x] Signed with the original AHO upload key (SHA-1 17:0A:A6:59:F8:D3:A4:C5:8B:32:38:DC:B1:91:5E:F3:4D:EB:58:8C), package com.mohamedessa.aho, versionName 2.2.12 / versionCode 36. zipalign, signature, APK integrity and both 64-bit ABIs verified; native library alignment matches the previously delivered test APKs.
+- [ ] Google/Apple sign-in buttons are not enabled in this build. Physical Android install and acceptance (WhatsApp phone verification, password recovery, bottom bar, safe areas) await the owner's device; no OTA, store bundle or publication in this task.
+
 ## Arabic native text shaping (13 December 2026)
 - [x] Review LocationPicker/Paper button, shared Text/TextInput adapter, theme/navigation/font loading, design tokens, native icon renderer, and web font declarations. All six Cairo files contain Arabic GSUB data; no font asset/colour/size/flow change.
 - [x] Remove explicit numeric tracking from Arabic native text after flattening styles; preserve static weights, nested labels, input values/placeholders and intentional Latin/OTP/icon spacing.

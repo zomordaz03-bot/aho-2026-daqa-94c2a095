@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
@@ -8,7 +9,6 @@ import {
   Divider,
   List,
   RadioButton,
-  Snackbar,
   Switch,
   Text,
   useTheme,
@@ -190,9 +190,9 @@ export default function Settings() {
         </View>
       </ScrollView>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={4000}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={4000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

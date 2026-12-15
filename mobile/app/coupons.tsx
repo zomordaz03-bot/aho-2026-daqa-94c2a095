@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { FlatList, StyleSheet, View } from "react-native";
@@ -7,7 +8,6 @@ import {
   Card,
   Chip,
   Divider,
-  Snackbar,
   Text,
   TextInput,
   useTheme,
@@ -151,9 +151,9 @@ export default function Coupons() {
         )}
       />
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={2500}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={2500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

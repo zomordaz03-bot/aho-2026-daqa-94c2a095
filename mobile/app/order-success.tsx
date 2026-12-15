@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, Vibration, View } from "react-native";
 import { Button, useTheme } from "react-native-paper";
 import { usePushPermission } from "@/lib/push-permission";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
 import { MaterialCommunityIcons } from "@/components/Icon";
@@ -29,6 +29,7 @@ export default function OrderSuccess() {
     Vibration.vibrate(40);
   }, []);
 
+  const insets = useSafeAreaInsets();
   const methodLabel =
     params.method === "wallet" ? "AHO Pay" : params.method === "card" ? t("بطاقة / دفع أونلاين", "Online payment") : pickup ? t("كاش في الفرع", "Cash at store") : t("كاش عند الاستلام", "Cash on delivery");
 
@@ -46,7 +47,7 @@ export default function OrderSuccess() {
         </Animated.View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <Animated.View entering={FadeInDown.delay(120).duration(320)} style={[styles.card, { backgroundColor: c.surface }, shadow.card]}>
           <Text style={[styles.title, { color: c.onSurface }]}>{t("تم تقديم طلبك بنجاح!", "Your order is in!")}</Text>
           <Text style={[styles.sub, { color: c.onSurfaceVariant }]}>

@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@/components/Icon";
@@ -62,7 +63,7 @@ export function FeesSheet({ visible, onClose, minFee, maxFee, breakdown }: { vis
   const c = useTheme().colors;
   const b = breakdown;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SafeModal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
       <View style={[s.sheet, { backgroundColor: c.surface }]}>
         <View style={[s.grab, { backgroundColor: c.outlineVariant }]} />
@@ -101,7 +102,7 @@ export function FeesSheet({ visible, onClose, minFee, maxFee, breakdown }: { vis
           </Pressable>
         </View>
       </View>
-    </Modal>
+    </SafeModal>
   );
 }
 

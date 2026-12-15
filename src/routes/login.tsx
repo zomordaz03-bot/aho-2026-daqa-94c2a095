@@ -6,7 +6,6 @@ import { ApiError } from "@/lib/api";
 import { passwordLogin } from "@/lib/password-login";
 import loginLogo from "@/assets/aho-login-logo.png.asset.json";
 import { Button } from "@/components/ui/button";
-import { AppleWebButton } from "@/components/AppleWebButton";
 import { isSafeRedirect, peekRedirect } from "@/lib/redirect";
 import { clearPendingAuth } from "@/lib/otp";
 import { Loader2, Mail, ArrowRight, ArrowLeft, Lock, Eye, EyeOff, UserRound } from "lucide-react";
@@ -81,7 +80,7 @@ function LoginPage() {
   };
 
   return (
-    <div className="login-reference">
+    <div className="login-reference login-reference-new">
       <header className="login-reference-header">
         <div className="login-reference-ring" aria-hidden="true" />
         <div className="login-reference-ring login-reference-ring-inner" aria-hidden="true" />
@@ -89,7 +88,7 @@ function LoginPage() {
           <Link to="/home" aria-label="رجوع"><ArrowRight /></Link>
         </Button>
         <div className="mx-auto max-w-md text-center">
-          <div className="login-reference-logo"><img src={loginLogo.url} alt="AHO — All Home Orders" /></div>
+          <div className="login-reference-logo"><img src={loginLogo.url} alt="AHO — All Home Orders" width={236} height={140} fetchPriority="high" /></div>
           <p className="login-reference-slogan">دايما جمبك.. دايما في خدمتك</p>
           <div className="mx-auto mt-2 h-[3px] w-12 bg-brand-accent" />
         </div>
@@ -137,7 +136,7 @@ function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="login-reference-eye absolute left-3 top-1/2 -translate-y-1/2"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
@@ -160,15 +159,22 @@ function LoginPage() {
             {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
             {!loading && <ArrowLeft className="size-5" />}
           </Button>
-          <AppleWebButton
-            disabled={loading}
-            onError={setError}
-            onDone={({ needsPhone }) => {
-              clearPendingAuth();
-              // The store and the rider need a number: a new Apple account adds it in the profile first.
-              window.location.replace(needsPhone ? "/profile" : backTo || "/home");
-            }}
-          />
+          <div className="login-reference-social" role="group" aria-label="طرق الدخول الأخرى" aria-describedby="social-preview-note">
+            <p className="login-reference-divider">أو</p>
+            <div className="login-reference-social-row">
+              <Button type="button" variant="outline" disabled className="login-reference-google">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+                  <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+                </svg>
+                الدخول بجوجل
+              </Button>
+              <Button type="button" variant="outline" disabled className="login-reference-apple">الدخول مع Apple</Button>
+            </div>
+            <p id="social-preview-note" className="login-reference-social-note">عرض واجهة التطبيق فقط — الدخول بجوجل وأبل غير مفعّل في المتصفح.</p>
+          </div>
           <div className="login-reference-register">
             <p className="login-reference-divider">معندكش حساب؟</p>
             <Button asChild variant="outline" className="login-reference-create">

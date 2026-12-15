@@ -19,13 +19,12 @@ export const visibleTabs = ["profile", "wallet", "home", "basket", "orders"];
 
 function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
-  const c = useTheme().colors;
   return (
     // Transparent, absolutely positioned: content scrolls visibly behind the pill.
     <View pointerEvents="box-none" style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 8) + TAB_BAR_GAP, paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}>
       <LiveOrderStrip />
       {state.routes[state.index]?.name === "home" && <OpenBasketStrip />}
-      <View style={[styles.bar, { backgroundColor: c.surface, borderColor: c.outlineVariant, flexDirection: "row" }]}>
+      <View style={[styles.bar, { backgroundColor: BRAND, borderColor: BRAND, flexDirection: "row" }]}>
         {visibleTabs.map((name) => {
           const route = state.routes.find((item) => item.name === name);
           if (!route) return null;
@@ -34,7 +33,7 @@ function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) {
           const { options } = descriptor;
           const focused = state.routes[state.index]?.key === route.key;
           const isHome = route.name === "home";
-          const color = isHome ? BRAND_ON : focused ? c.primary : c.onSurfaceVariant;
+          const color = isHome ? ACCENT_ON : focused ? BRAND_ON : "rgba(255,255,255,0.78)";
           const onPress = () => {
             const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
             if (event.defaultPrevented) return;
@@ -61,7 +60,7 @@ function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) {
                     {options.tabBarIcon?.({ focused, color, size: iconSize.nav })}
                     {options.tabBarBadge != null && <Badge size={16} style={styles.badge}>{options.tabBarBadge}</Badge>}
                   </View>
-                  <Text numberOfLines={1} style={[styles.label, { color }]}>{options.title ?? route.name}</Text>
+                  <Text numberOfLines={1} style={[styles.label, { color, fontFamily: focused ? "Cairo_700Bold" : "Cairo_400Regular" }]}>{options.title ?? route.name}</Text>
                 </View>
               )}
             </Pressable>
@@ -77,8 +76,8 @@ const styles = StyleSheet.create({
   bar: { alignSelf: "center", width: "100%", maxWidth: 448, height: TAB_BAR_HEIGHT - 8, borderRadius: radii.pill, paddingHorizontal: space.sm, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", ...elevation.floating },
   tab: { flex: 1, minWidth: TAP_TARGET, height: "100%", alignItems: "center", justifyContent: "center" },
   content: { alignItems: "center", justifyContent: "center", gap: 2 },
-  home: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: BRAND, borderWidth: 2, borderColor: "transparent", ...elevation.floating },
-  homeActive: { borderColor: ACCENT },
+  home: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: ACCENT, borderWidth: 2, borderColor: "transparent", ...elevation.floating },
+  homeActive: { borderColor: BRAND_ON },
   label: { ...typeScale.caption, maxWidth: "100%", paddingHorizontal: 2, textAlign: "center" },
   badge: { position: "absolute", top: -6, right: -10, minWidth: 16, paddingHorizontal: space.xs, fontSize: 10, fontWeight: "700", backgroundColor: ACCENT, color: ACCENT_ON },
 });

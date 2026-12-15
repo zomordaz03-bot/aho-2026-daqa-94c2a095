@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@/components/Icon";
@@ -50,7 +51,7 @@ export function LastLook({
   const width = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={edit} statusBarTranslucent>
+    <SafeModal visible={visible} animationType="slide" onRequestClose={edit} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: brandTint(0.08) }}>
         <View style={styles.hero}>
           <View style={styles.heroAccent} />
@@ -93,7 +94,7 @@ export function LastLook({
           </Pressable>
         </SafeAreaView>
       </View>
-    </Modal>
+    </SafeModal>
   );
 }
 

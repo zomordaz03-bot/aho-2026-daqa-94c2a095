@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { ScrollView, Share, StyleSheet, View } from "react-native";
@@ -8,7 +9,6 @@ import {
   Chip,
   Divider,
   IconButton,
-  Snackbar,
   Surface,
   Text,
   useTheme,
@@ -328,9 +328,9 @@ export default function GroupBasket() {
         </Button>
       </Surface>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

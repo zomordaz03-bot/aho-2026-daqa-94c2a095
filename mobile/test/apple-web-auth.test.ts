@@ -16,9 +16,9 @@ import {
 const TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln";
 const STATE = "app.0123456789abcdef0123";
 
-test("off until AHO sets a real Services ID", () => {
-  expect(APPLE_WEB_SERVICES_ID).toBe("");
-  expect(appleWebEnabled()).toBe(false);
+test("uses AHO's real Services ID and rejects malformed ones", () => {
+  expect(APPLE_WEB_SERVICES_ID).toBe("com.aho.mohamedessa.web");
+  expect(appleWebEnabled()).toBe(true);
   expect(appleWebEnabled("com.mohamedessa.aho.web")).toBe(true);
   for (const bad of ["", "web", "https://evil.test", "com.aho web", "-x.y"]) expect(isAppleServicesId(bad)).toBe(false);
 });

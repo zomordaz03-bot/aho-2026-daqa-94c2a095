@@ -5,3 +5,5 @@
 - Android push config is per app: the customer reads `mobile/google-services.json` through `expo.android.googleServicesFile`, the rider keeps `rider/google-services.json`; each file must contain an entry whose package matches that app exactly, because a mismatched package silently delivers nothing — never swap one file into the other app.
 
 - Native joined Arabic text removes letterSpacing from the flattened style instead of forcing numeric kerning; preserve static Cairo weights, custom/icon fonts and deliberate Latin/OTP spacing, so natural shaping is shared by Text and TextInput.
+- Full-screen and sheet modals use shared SafeModal, which restores safe-area insets inside native modals, so headers and bottom actions never sit under the notch or home indicator.
+- Customer transient messages use shared AppSnackbar (bottom, above home indicator and floating tab bar), never top-pinned toasts under the status bar.

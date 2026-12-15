@@ -1,3 +1,4 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
 import { useState } from "react";
 import { BrandAppbar } from "@/components/BrandAppbar";
 import { StyleSheet, View } from "react-native";
@@ -6,7 +7,6 @@ import {
   Button,
   Card,
   IconButton,
-  Snackbar,
   Text,
   TextInput,
   useTheme,
@@ -120,9 +120,9 @@ export default function OrderReview() {
         </Text>
       </View>
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }

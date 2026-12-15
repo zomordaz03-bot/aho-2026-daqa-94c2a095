@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import type { PropsWithChildren } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Button, Text, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { radius, spacing, TAP_MIN } from "@/lib/theme";
@@ -8,7 +9,7 @@ type Props = PropsWithChildren<{ visible: boolean; onDismiss: () => void; dismis
 function DialogRoot({ visible, onDismiss, dismissable = true, style, children }: Props) {
   const { colors } = useTheme();
   const close = () => { if (dismissable) onDismiss(); };
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+  return <SafeModal visible={visible} transparent animationType="fade" onRequestClose={close}>
     <SafeAreaView style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.viewport}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
@@ -17,7 +18,7 @@ function DialogRoot({ visible, onDismiss, dismissable = true, style, children }:
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
-  </Modal>;
+  </SafeModal>;
 }
 function Title({ children }: PropsWithChildren) {
   return <Text variant="titleLarge" accessibilityRole="header" style={styles.title}>{children}</Text>;

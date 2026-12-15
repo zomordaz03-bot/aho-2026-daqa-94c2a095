@@ -1,20 +1,21 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
+import { SafeModal } from "@/components/SafeModal";
 import { orderMapPoints, mergeRiderPatch } from "@/lib/order-map-state";
 import { orderPickupCode } from "@/lib/fulfillment";
 import { UnavailableItemsCard } from "@/components/UnavailableItemsCard";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text as RNText, View, Modal, useWindowDimensions } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text as RNText, View, useWindowDimensions } from "react-native";
 import {
   Banner,
   Button,
   Card,
   Divider,
   Portal,
-  Snackbar,
   Text,
   useTheme,
 } from "react-native-paper";
 import { MaterialCommunityIcons } from "@/components/Icon";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -521,9 +522,9 @@ export default function OrderDetails() {
 
       <UpdatesSheet visible={updatesOpen} onClose={() => setUpdatesOpen(false)} status={order.status} storeName={storeName} createdAt={order.createdAt} pickup={order.fulfillment === "pickup"} />
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
+      <AppSnackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3500}>
         {toast ?? ""}
-      </Snackbar>
+      </AppSnackbar>
     </SafeAreaView>
   );
 }
@@ -613,6 +614,7 @@ function OrderMap({
   status: OrderStatus;
   active: boolean;
 }) {
+  const safeTop = useSafeAreaInsets().top;
   const theme = useTheme();
   const { height: winH } = useWindowDimensions();
 
@@ -706,8 +708,8 @@ function OrderMap({
           <MaterialCommunityIcons name="arrow-expand" size={20} color={BRAND} />
         </Pressable>
       </View>
-      <Modal visible={full} animationType="slide" onRequestClose={() => setFull(false)}>
-        <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <SafeModal visible={full} animationType="slide" onRequestClose={() => setFull(false)}>
+        <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: theme.colors.background }}>
           <TileMap
             height={winH}
             markers={markers}
@@ -717,7 +719,7 @@ function OrderMap({
             center={center}
             dark={theme.dark}
           />
-          <Pressable onPress={() => setFull(false)} style={[styles.expandBtn, { top: 44, width: 46, height: 46 }]} accessibilityRole="button" accessibilityLabel="رجوع">
+          <Pressable onPress={() => setFull(false)} style={[styles.expandBtn, { top: 12 + safeTop, width: 46, height: 46 }]} accessibilityRole="button" accessibilityLabel="رجوع">
             <MaterialCommunityIcons name={dirIcon("arrow-right")} size={24} color={BRAND} />
           </Pressable>
           <View style={[styles.fullSheet, { backgroundColor: theme.colors.surface }]}>
@@ -734,8 +736,8 @@ function OrderMap({
               </Pressable>
             )}
           </View>
-        </View>
-      </Modal>
+        </SafeAreaView>
+      </SafeModal>
 
       {active && !pickup && (shownEta != null || riderPoint) && (
         <View style={[styles.etaBar, { backgroundColor: theme.colors.primaryContainer }]}>

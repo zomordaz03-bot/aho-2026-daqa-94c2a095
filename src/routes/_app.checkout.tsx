@@ -26,10 +26,6 @@ import { formatEGP } from "@/lib/format";
 import {
   fetchWallet,
   availableBalance,
-  holdWalletAmount,
-  captureHold,
-  releaseHold,
-  type WalletHold,
 } from "@/lib/wallet";
 import { notifications, requestEmailNotification } from "@/lib/notifications";
 import {
@@ -214,8 +210,11 @@ function CheckoutPage() {
           ? "رصيد AHO Pay غير كافٍ — اشحن المحفظة أو اختر الدفع عند الاستلام"
           : null;
 
-  const holdRef = useRef<WalletHold | null>(null);
   const payRefRef = useRef<string | null>(null);
+  // One order attempt = one Idempotency-Key and one payment reference, reused on
+  // retry while the cart and choices are unchanged, so a dropped response cannot
+  // create a second order or a second payment.
+  const attemptRef = useRef<{ signature: string; key: string; paymentRef?: string } | null>(null);
   const prescriptionUpload = useRef<{ image: string; id: string } | null>(null);
 
   const place = useMutation({
@@ -240,40 +239,35 @@ function CheckoutPage() {
         }
       }
 
-      // قفل مؤقت للمبلغ قبل ما نبدأ الدفع علشان منخصمش مرتين
-      if (usingWallet && !holdRef.current) {
-        const reference = `chk-${cart.storeId}-${total}`;
-        const { hold, duplicate } = await holdWalletAmount(total, reference);
-        holdRef.current = hold;
-        if (!duplicate) {
-          notifications.push(
-            {
-              kind: "wallet",
-              status: "pending",
-              title: "تم حجز مبلغ الطلب من AHO Pay",
-              body: `${formatEGP(total)} محجوزة مؤقتًا لحد ما الدفع يكتمل`,
-              href: "/wallet",
-            },
-            { toast: false },
-          );
-        }
-      }
+      // الخصم من AHO Pay بيتم على السيرفر مع إنشاء الطلب (زي تطبيق الموبايل)،
+      // فمفيش حجز أو خصم محلي هنا.
 
       // الدفع الإلكتروني: الباك اند يشترط مرجع الدفع مع إنشاء الطلب،
       // فنولّده هنا ونستخدم نفس المرجع في بوابة الدفع.
-      const paymentRef =
-        payMethod === "online"
-          ? `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`
-          : undefined;
+      const paymentMethod = requestOnly ? "cash" : usingWallet ? "wallet" : payMethod === "online" ? "card" : "cash";
+      const signature = JSON.stringify([
+        cart.storeId, isPickup ? null : activeAddrId, mode, paymentMethod, total, prescriptionId ?? null,
+        couponError ? null : promo?.code ?? null, notes,
+        cart.items.map((i) => [i.productId, i.quantity, i.selectedOptions ?? []]),
+      ]);
+      if (attemptRef.current?.signature !== signature) {
+        attemptRef.current = {
+          signature,
+          key: `order-${crypto.randomUUID()}`,
+          paymentRef: paymentMethod === "card" ? `aho-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}` : undefined,
+        };
+      }
+      const { key: idempotencyKey, paymentRef } = attemptRef.current;
       payRefRef.current = paymentRef ?? null;
 
       return api<{ _id?: string; id?: string }>("/customer/orders", {
         method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({
           storeId: cart.storeId,
           addressId: isPickup ? undefined : activeAddrId,
           fulfillment: mode,
-          paymentMethod: requestOnly ? "cash" : usingWallet ? "wallet" : payMethod === "online" ? "card" : "cash",
+          paymentMethod,
           ...prescriptionOrderFields(prescriptionId),
           paymentRef,
           notes: notes || undefined,
@@ -287,6 +281,7 @@ function CheckoutPage() {
       });
     },
     onSuccess: async (created) => {
+      attemptRef.current = null;
       const paidTotal = requestOnly ? 0 : total;
       const newOrderId = String(created?._id ?? created?.id ?? "");
       const title = `دفع طلب من ${store?.name ?? "متجر"}`;
@@ -306,11 +301,6 @@ function CheckoutPage() {
         return;
       }
 
-
-      if (usingWallet && holdRef.current) {
-        await captureHold(holdRef.current, title);
-        holdRef.current = null;
-      }
 
       notifications.push({
         kind: "payment",
@@ -356,21 +346,16 @@ function CheckoutPage() {
       }, 1200);
     },
     onError: async (error) => {
-      if (verification.handleError(error)) {
-        if (holdRef.current) { await releaseHold(holdRef.current); holdRef.current = null; }
-        return;
-      }
-      if (cart.prescription && !holdRef.current) return;
-      if (holdRef.current) {
-        await releaseHold(holdRef.current);
-        holdRef.current = null;
-      }
+      if (verification.handleError(error)) return;
+      if (cart.prescription && !usingWallet) return;
       notifications.push({
         kind: "payment",
         status: "error",
-        title: "فشل الدفع",
-        body: "رجّعنا المبلغ المحجوز لرصيد AHO Pay، جرّب تاني.",
-        href: "/wallet",
+        title: usingWallet ? "الدفع من AHO Pay ما اكتملش" : "تعذر إرسال الطلب",
+        body: usingWallet
+          ? "الطلب ما اتأكدش. رصيدك الحقيقي هيظهر في المحفظة بعد التحديث، جرّب تاني."
+          : "جرّب تاني. لو الطلب اتسجل هيظهر في طلباتي.",
+        href: usingWallet ? "/wallet" : "/orders",
       });
       requestEmailNotification({
         event: "wallet_payment_failed",

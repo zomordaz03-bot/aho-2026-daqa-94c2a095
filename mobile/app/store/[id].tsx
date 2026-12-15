@@ -1,5 +1,6 @@
+import { SafeModal } from "@/components/SafeModal";
 import { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTheme } from "react-native-paper";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -419,7 +420,7 @@ function ProductSheet({
   const missing = (product.options || []).some((o) => o.required && !selected[o.title]?.length);
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <SafeModal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
       <View style={[styles.sheet, { backgroundColor: c.surface }]}>
         <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
@@ -486,7 +487,7 @@ function ProductSheet({
           </Pressable>
         </View>
       </View>
-    </Modal>
+    </SafeModal>
   );
 }
 

@@ -38,7 +38,7 @@ export async function requestRegistrationCode(details?: RegistrationDetails) {
   if (!input) throw new Error("اكتب بياناتك مرة تانية لإكمال التسجيل");
   const email = input.email.trim().toLowerCase();
   if (previous?.email === email && registrationResendSeconds() > 0) {
-    throw new Error("انتظر 45 ثانية قبل إعادة الإرسال");
+    throw new Error("استنى شوية قبل ما تطلب كود تاني.");
   }
   const draft: RegistrationDraft = {
     name: input.name.trim(), email, phone: input.phone.trim(), password: input.password,
@@ -51,12 +51,21 @@ export async function requestRegistrationCode(details?: RegistrationDetails) {
   requesting = true;
   try {
     // Official backend owns delivery and code validation; no local OTP bridge.
-    await api("/auth/request-otp", {
+    const receipt = await api<{ resendAfterSeconds?: number }>("/auth/request-otp", {
       method: "POST", authenticated: false, retry: false,
       body: JSON.stringify({ email, purpose: "register" }),
     });
     if (generation !== epoch) throw new Error("اكتب بياناتك مرة تانية لإكمال التسجيل");
-    secureSetJSON(KEY, { ...draft, codeRequested: true });
+    const delay = receipt?.resendAfterSeconds;
+    const seconds = typeof delay === "number" && Number.isFinite(delay)
+      ? Math.max(REGISTRATION_RESEND_SECONDS, Math.ceil(delay)) : REGISTRATION_RESEND_SECONDS;
+    secureSetJSON(KEY, { ...draft, resendAt: Date.now() + seconds * 1000, codeRequested: true });
+  } catch (error) {
+    // A rejected send did not issue a code. Keep the draft available for retry.
+    if (generation === epoch && error instanceof ApiError && error.status > 0 && error.status < 500 && error.status !== 429 && error.reason !== "RESEND_COOLDOWN") {
+      secureSetJSON(KEY, { ...draft, resendAt: previous?.email === email ? previous.resendAt : 0 });
+    }
+    throw error;
   } finally { requesting = false; }
 }
 

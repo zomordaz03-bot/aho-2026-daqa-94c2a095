@@ -95,3 +95,13 @@ test("double confirmation submits once and cannot restore a cleared draft", asyn
   await expect(first).rejects.toThrow();
   expect(getRegistrationDraft()).toBeNull();
 });
+test("a failed dispatch can be retried and a longer provider cooldown is honored", async () => {
+  let calls = 0;
+  globalThis.fetch = (async () => Response.json({ ok: true, data: { sent: ++calls > 1, resendAfterSeconds: 90 } })) as typeof fetch;
+  await expect(requestRegistrationCode(details)).rejects.toThrow();
+  expect(getRegistrationDraft()?.codeRequested).toBe(false);
+  expect(registrationResendSeconds()).toBe(0);
+  await requestRegistrationCode();
+  expect(getRegistrationDraft()?.codeRequested).toBe(true);
+  expect(registrationResendSeconds()).toBe(90);
+});

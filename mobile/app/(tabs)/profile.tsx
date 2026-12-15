@@ -1,10 +1,12 @@
+import { AppSnackbar } from "@/components/AppSnackbar";
+import { SafeModal } from "@/components/SafeModal";
 import { useTabBarSpace } from "@/lib/tab-bar-space";
 import { ProfilePhoneVerification } from "@/components/ProfilePhoneVerification";
 import { PROFILE_VERIFICATION_COPY } from "../../../shared/checkout-verification";
 import { useState } from "react";
 import { AppDialog, ConfirmDialog } from "@/components/AppDialog";
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Button, Snackbar, useTheme } from "react-native-paper";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Button, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,7 +169,7 @@ export default function Profile() {
       <ConfirmDialog visible={confirmLogout} title="تسجيل الخروج" body="متأكد إنك عايز تخرج من حسابك؟"
         cancelLabel="إلغاء" confirmLabel="خروج" onDismiss={() => setConfirmLogout(false)} onConfirm={logout} />
 
-      <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast ?? ""}</Snackbar>
+      <AppSnackbar tab visible={!!toast} onDismiss={() => setToast(null)} duration={3000}>{toast ?? ""}</AppSnackbar>
     </View>
   );
 }
@@ -199,7 +201,7 @@ function EditName({ current, onClose, onSaved }: { current: string; onClose: () 
     },
   });
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <SafeModal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={[styles.backdrop, { justifyContent: "flex-end", padding: 0 }]} onPress={onClose}>
         <Pressable style={[styles.sheet, { backgroundColor: c.surface }]} onPress={() => {}}>
           <Text style={{ fontSize: 18, fontWeight: "800", color: c.onSurface, textAlign: "left" }}>تعديل الاسم</Text>
@@ -218,7 +220,7 @@ function EditName({ current, onClose, onSaved }: { current: string; onClose: () 
           </View>
         </Pressable>
       </Pressable>
-    </Modal>
+    </SafeModal>
   );
 }
 
