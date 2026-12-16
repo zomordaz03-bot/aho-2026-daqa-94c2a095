@@ -7,13 +7,27 @@ const AUTH_STORAGE_KEY = "aho_auth_tokens";
 export type ApiEnvelope<T> = { data?: T; ok?: boolean; message?: string };
 export type AuthTokens = { accessToken?: string; refreshToken?: string };
 
+/** Seconds to wait, from Retry-After or a body hint (retryAfter / resendIn / data.resendIn). */
+export function retryAfterSeconds(res: { headers: { get(name: string): string | null } } | null, body: unknown): number | undefined {
+  const header = Number(res?.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.min(Math.ceil(header), 3600);
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const data = b?.data && typeof b.data === "object" ? (b.data as Record<string, unknown>) : null;
+  for (const v of [b?.retryAfter, b?.resendIn, data?.retryAfter, data?.resendIn]) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return Math.min(Math.ceil(v), 3600);
+  }
+  return undefined;
+}
+
 export class ApiError extends Error {
   status: number;
   reason?: string;
-  constructor(message: string, status: number, reason?: string) {
+  retryAfter?: number;
+  constructor(message: string, status: number, reason?: string, retryAfter?: number) {
     super(message);
     this.status = status;
     this.reason = reason;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -147,7 +161,7 @@ export async function api<T = unknown>(path: string, opts: RequestInit = {}): Pr
   if (generation !== browserAccountGeneration()) throw new ApiError("تعذّر تنفيذ الطلب", 0);
   if (!res.ok) {
     const reason = body && typeof body === "object" && "reason" in body && typeof body.reason === "string" ? body.reason : undefined;
-    throw new ApiError(body?.message || `فشل الاتصال بالخادم (${res.status})`, res.status, reason);
+    throw new ApiError(body?.message || `فشل الاتصال بالخادم (${res.status})`, res.status, reason, retryAfterSeconds(res, body));
   }
   return (body?.data ?? (body as unknown)) as T;
 }

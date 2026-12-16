@@ -60,6 +60,7 @@ export const VERIFICATION_COPY = {
   code: "كود التحقق من ٦ أرقام",
   send: "إرسال الكود على واتساب",
   resend: "إعادة إرسال الكود",
+  resendIn: "إعادة الإرسال بعد",
   confirm: "تأكيد الرقم",
   edit: "تغيير الرقم",
   cancel: "رجوع للطلب",

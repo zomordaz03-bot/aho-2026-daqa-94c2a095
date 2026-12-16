@@ -59,3 +59,12 @@ test("Only explicit server verification shows verified and suppresses the remind
 test("Server-required verification shows the contextual first-order reminder", () => {
   expect(phoneVerificationState({ required: true })).toBe("required");
 });
+
+import { retryAfterSeconds } from "../src/lib/api";
+test("reads the server cooldown from Retry-After or the body", () => {
+  const res = (v: string | null) => ({ headers: { get: () => v } });
+  expect(retryAfterSeconds(res("45"), null)).toBe(45);
+  expect(retryAfterSeconds(res(null), { reason: "RESEND_COOLDOWN", retryAfter: 30 })).toBe(30);
+  expect(retryAfterSeconds(res(null), { data: { resendIn: 120 } })).toBe(120);
+  expect(retryAfterSeconds(res(null), { message: "x" })).toBeUndefined();
+});

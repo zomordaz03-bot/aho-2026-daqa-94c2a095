@@ -1,5 +1,6 @@
 // English translations of the app's Arabic UI strings (regenerate with the translation script).
 export const EN: Record<string, string> = {
+ "إعادة الإرسال بعد": "Resend in",
  "أهوه مارت": "AHO Mart",
  "أهوه كشك": "AHO Kiosk",
  "طلبات سريعة": "Quick orders",

@@ -53,16 +53,31 @@ export function errorReason(body: unknown): string | undefined {
   return undefined;
 }
 
+/** Seconds to wait, from Retry-After or a body hint (retryAfter / resendIn / data.resendIn). */
+export function retryAfterSeconds(res: { headers: { get(name: string): string | null } } | null, body: unknown): number | undefined {
+  const header = Number(res?.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.min(Math.ceil(header), 3600);
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const data = b?.data && typeof b.data === "object" ? (b.data as Record<string, unknown>) : null;
+  for (const v of [b?.retryAfter, b?.resendIn, data?.retryAfter, data?.resendIn]) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return Math.min(Math.ceil(v), 3600);
+  }
+  return undefined;
+}
+
 export class ApiError extends Error {
   status: number;
   /** Machine reason the backend sends beside the human message, e.g. "ROLE_MISMATCH". */
   reason?: string;
+  /** Seconds the server asks us to wait (429 / RESEND_COOLDOWN), when it says. */
+  retryAfter?: number;
   /** 0 = network/timeout, i.e. worth retrying. */
-  constructor(message: string, status: number, reason?: string) {
+  constructor(message: string, status: number, reason?: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.reason = reason;
+    this.retryAfter = retryAfter;
   }
   get isNetwork() {
     return this.status === 0;
@@ -396,6 +411,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       errorText(body, res.status === 401 ? "البريد أو كلمة المرور غير صحيحة" : `فشل الطلب (${res.status})`),
       res.status,
       errorReason(body),
+      retryAfterSeconds(res, body),
     );
     logger.warn(`${method} ${path} failed`, { status: res.status, ms: Date.now() - started });
     throw error;

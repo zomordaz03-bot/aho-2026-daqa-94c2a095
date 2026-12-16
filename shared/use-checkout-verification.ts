@@ -58,7 +58,16 @@ export function useCheckoutVerification(api: VerificationApi, onVerified: () => 
         }
         close(); onVerified();
       }
-    } catch (error) { if (current === generation.current) setError(verificationError(error)); }
+    } catch (error) {
+      if (current !== generation.current) return;
+      // Server cooldown: run the countdown (resend re-enables by itself) instead of a red error.
+      if (error && typeof error === "object" && "reason" in error && error.reason === "RESEND_COOLDOWN") {
+        const wait = "retryAfter" in error && typeof error.retryAfter === "number" && error.retryAfter > 0 ? error.retryAfter : 60;
+        setUntil(Date.now() + wait * 1000); setNow(Date.now()); setError("");
+        return;
+      }
+      setError(verificationError(error));
+    }
     finally { if (current === generation.current) { working.current = false; setBusy(false); } }
   }
   return { open, phone, code, challenge, busy, error, remaining: resendSeconds(until, now), close, handleError, ensure,

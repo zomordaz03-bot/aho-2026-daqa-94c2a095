@@ -19,12 +19,11 @@ export function CheckoutVerificationDialog({ flow, context = "checkout" }: { flo
         <Button onPress={flow.edit} disabled={flow.busy}>{copy.edit}</Button>
       </View>}
       {!!flow.error && <Text accessibilityRole="alert" style={{ color: colors.error, marginTop: 12 }}>{flow.error}</Text>}
-      {flow.remaining > 0 && <Text accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>{copy.waiting} · {arabicDigits(flow.remaining)}</Text>}
     </AppDialog.Content>
     <AppDialog.Actions>
       <Button mode="outlined" onPress={flow.close}>{context === "profile" ? profileCopy.cancel : copy.cancel}</Button>
-      <Button mode="contained" buttonColor={BRAND} textColor={BRAND_ON} onPress={flow.challenge ? flow.verify : flow.send} disabled={flow.busy || (!flow.challenge && flow.remaining > 0)} loading={flow.busy}>{flow.challenge ? copy.confirm : copy.send}</Button>
-      {!!flow.challenge && <Button onPress={flow.send} disabled={flow.busy || flow.remaining > 0}>{copy.resend}</Button>}
+      <Button mode="contained" buttonColor={BRAND} textColor={BRAND_ON} onPress={flow.challenge ? flow.verify : flow.send} disabled={flow.busy || (!flow.challenge && flow.remaining > 0)} loading={flow.busy}>{flow.challenge ? copy.confirm : flow.remaining > 0 ? `${copy.send} (${arabicDigits(flow.remaining)})` : copy.send}</Button>
+      {!!flow.challenge && <Button accessibilityLiveRegion="polite" onPress={flow.send} disabled={flow.busy || flow.remaining > 0}>{flow.remaining > 0 ? `${copy.resendIn} ${arabicDigits(flow.remaining)} ث` : copy.resend}</Button>}
     </AppDialog.Actions>
   </AppDialog>;
 }
