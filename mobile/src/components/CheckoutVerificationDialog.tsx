@@ -23,7 +23,7 @@ export function CheckoutVerificationDialog({ flow, context = "checkout" }: { flo
     <AppDialog.Actions>
       <Button mode="outlined" onPress={flow.close}>{context === "profile" ? profileCopy.cancel : copy.cancel}</Button>
       <Button mode="contained" buttonColor={BRAND} textColor={BRAND_ON} onPress={flow.challenge ? flow.verify : flow.send} disabled={flow.busy || (!flow.challenge && flow.remaining > 0)} loading={flow.busy}>{flow.challenge ? copy.confirm : flow.remaining > 0 ? `${copy.send} (${arabicDigits(flow.remaining)})` : copy.send}</Button>
-      {!!flow.challenge && <Button accessibilityLiveRegion="polite" onPress={flow.send} disabled={flow.busy || flow.remaining > 0}>{flow.remaining > 0 ? `${copy.resendIn} ${arabicDigits(flow.remaining)} ث` : copy.resend}</Button>}
+      {!!flow.challenge && <Button accessibilityLiveRegion="polite" onPress={flow.send} disabled={flow.busy || flow.remaining > 0}>{flow.remaining > 0 ? copy.resendIn.replace("{0}", arabicDigits(flow.remaining)) : copy.resend}</Button>}
     </AppDialog.Actions>
   </AppDialog>;
 }
