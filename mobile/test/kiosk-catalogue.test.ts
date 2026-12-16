@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
-import { isAhoKiosk, kioskGroups } from "../../shared/kiosk-catalogue";
+import { isAhoKiosk, isAhoMart, kioskGroups } from "../../shared/kiosk-catalogue";
 
 test("AHO kiosk has an isolated identity and leaves other markets unchanged", () => {
   expect(isAhoKiosk({ name: "AHO كشك" })).toBe(true);
   expect(isAhoKiosk({ name: "AHO Kiosk" })).toBe(true);
   expect(isAhoKiosk({ name: "ماركت المدينة" })).toBe(false);
   expect(isAhoKiosk({ name: "AHO كشك آخر" })).toBe(false);
+  expect(isAhoKiosk({ name: "اهوه كشك" })).toBe(true);
+  expect(isAhoKiosk({ name: "أي اسم", type: "kiosk" })).toBe(true);
+  expect(isAhoMart({ name: "اهوه مارت" })).toBe(true);
+  expect(isAhoMart({ name: "أي اسم", type: "mart" })).toBe(true);
+  expect(isAhoMart({ name: "ماركت المدينة", type: "grocery" })).toBe(false);
+  expect(isAhoKiosk({ name: "اهوه مارت" })).toBe(false);
 });
 
 test("kiosk groups retain actual product identity, prices and category order", () => {

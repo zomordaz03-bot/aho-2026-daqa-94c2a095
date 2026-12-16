@@ -16,7 +16,7 @@ import { ZONE_Z_ENABLED, ZONE_Z_ID, ZONE_Z_MENU, ZONE_Z_STORE } from "@/lib/zone
 import { PrescriptionScan } from "@/components/PrescriptionScan";
 import { MarketCatalogue } from "@/components/MarketCatalogue";
 import { KioskCatalogue } from "@/components/KioskCatalogue";
-import { isAhoKiosk } from "../../shared/kiosk-catalogue";
+import { isAhoKiosk, isAhoMart } from "../../shared/kiosk-catalogue";
 import { findStorePreview, storeQueryOptions } from "@/lib/stores";
 
 type SortKey = "default" | "price-asc" | "price-desc" | "name";
@@ -173,7 +173,7 @@ function StorePage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-0 sm:px-5">
-      {(store.type === "grocery" || isAhoKiosk(store)) && !q.isPlaceholderData ? <StoreCatalogue store={store} menu={q.data.menu}
+      {(store.type === "grocery" || isAhoKiosk(store) || isAhoMart(store)) && !q.isPlaceholderData ? <StoreCatalogue store={store} menu={q.data.menu}
         products={Object.values(filteredMenu).flat()} query={query} category={cat} sort={sort}
         available={available} onSearch={setSearch} onOpen={setOpenProduct} onAdd={quickAdd} /> : <>
       {/* Cover */}

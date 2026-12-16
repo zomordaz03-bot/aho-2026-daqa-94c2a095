@@ -19,7 +19,7 @@ import { ACCENT_ON } from "@/lib/brand-colors";
 import { PrescriptionScan } from "@/components/PrescriptionScan";
 import { MarketCatalogue } from "@/components/MarketCatalogue";
 import { KioskCatalogue } from "@/components/KioskCatalogue";
-import { isAhoKiosk } from "../../../shared/kiosk-catalogue";
+import { isAhoKiosk, isAhoMart } from "../../../shared/kiosk-catalogue";
 import { BackButton } from "@/components/BackButton";
 import { useBasketQuote } from "@/lib/order-quote";
 
@@ -239,7 +239,7 @@ export default function StoreScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {(store.type === "grocery" || isAhoKiosk(store)) && !loadingProducts ? (
+      {(store.type === "grocery" || isAhoKiosk(store) || isAhoMart(store)) && !loadingProducts ? (
         <StoreCatalogue store={store} products={products} visible={visible} categories={categories}
           search={search} category={category} sort={sort} available={available}
           onSearch={setSearch} onCategory={setCategory} onSort={setSort}

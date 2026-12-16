@@ -31,6 +31,7 @@ import { arabicDigits } from "@/lib/format";
 import { addressLine, firstName, isTestStore } from "@/lib/home-display";
 import { Image } from "expo-image";
 import { MAIN_SECTIONS } from "@/lib/sections";
+import { AhoOwnStores } from "@/components/AhoOwnStores";
 import { useAppContent } from "@/lib/app-content";
 import { storeQuery } from "@/lib/queries";
 import { useQueries } from "@tanstack/react-query";
@@ -131,6 +132,7 @@ export default function Home() {
       {/* Filter chips */}
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {type === "all" && !category && <AhoOwnStores stores={stores} onOpen={open} />}
           {MAIN_SECTIONS.map((section) => (
             <PressableScale key={section.id} accessibilityRole="button" accessibilityLabel={section.name}
               accessibilityState={{ selected: type === section.type }} onPress={() => setType(type === section.type ? "all" : section.type)}
