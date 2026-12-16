@@ -1,5 +1,6 @@
 // English patterns for Arabic UI strings built with runtime values; {0}, {1}… are the inserted values.
 export const EN_TEMPLATES: Record<string, string> = {
+ "تعذر إكمال تحقق واتساب. حاول تاني بعد شوية. ({0})": "Could not complete WhatsApp verification. Try again later. ({0})",
  "{0} قريبًا": "{0} coming soon",
  "لو فيه حساب بالإيميل ده، هيوصلك كود من 6 أرقام على {0}. راجع الوارد والرسائل غير المرغوب فيها.": "If an account uses this email, a 6-digit code will reach {0}. Check your inbox and spam.",
  "لو فيه حساب بالرقم ده، هيوصلك كود من 6 أرقام على واتساب {0}.": "If an account uses this number, a 6-digit code will reach WhatsApp {0}.",

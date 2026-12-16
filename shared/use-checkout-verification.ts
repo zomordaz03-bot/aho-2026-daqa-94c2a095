@@ -48,9 +48,14 @@ export function useCheckoutVerification(api: VerificationApi, onVerified: () => 
         setChallenge(response.challengeId); setCode(""); setNow(Date.now());
         setUntil(Date.now() + response.resendIn * 1000); setExpires(Date.now() + response.expiresIn * 1000);
       } else {
-        const response = await api<{ verified: boolean }>(CHECKOUT_VERIFICATION.verify, { method: "POST", body: JSON.stringify({ challengeId: challenge, phone: number, code: digits }) });
+        const response = await api<{ verified?: boolean; phoneVerified?: boolean }>(CHECKOUT_VERIFICATION.verify, { method: "POST", body: JSON.stringify({ challengeId: challenge, phone: number, code: digits }) });
         if (current !== generation.current) return;
-        if (response?.verified !== true) throw new Error(copy.unavailable);
+        // Some server versions answer 200 without `verified`; the account status is the source of truth.
+        if (response?.verified !== true && response?.phoneVerified !== true) {
+          const status = await api<{ verified?: boolean }>(CHECKOUT_VERIFICATION.status).catch(() => null);
+          if (current !== generation.current) return;
+          if (status?.verified !== true) throw new Error(copy.unavailable);
+        }
         close(); onVerified();
       }
     } catch (error) { if (current === generation.current) setError(verificationError(error)); }

@@ -44,6 +44,8 @@ test("Verification errors never expose provider messages", () => {
   expect(verificationError({ reason: "OTP_INVALID" })).toBe(VERIFICATION_COPY.wrong);
   expect(verificationError({ reason: "OTP_EXPIRED" })).toBe(VERIFICATION_COPY.expired);
   expect(verificationError({ message: "Twilio secret or internal body" })).toBe(VERIFICATION_COPY.unavailable);
+  expect(verificationError({ reason: "TWILIO_VERIFY_FAILED", status: 502 })).toBe(`${VERIFICATION_COPY.unavailable} (TWILIO_VERIFY_FAILED)`);
+  expect(verificationError({ status: 500, message: "secret" })).toBe(`${VERIFICATION_COPY.unavailable} (HTTP 500)`);
 });
 
 test("Checkout exemption or missing status never claims verified phone", () => {

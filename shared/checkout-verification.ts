@@ -81,5 +81,8 @@ export function verificationError(error: unknown): string {
   if (reason === "OTP_ATTEMPTS_EXCEEDED") return VERIFICATION_COPY.attempts;
   if (reason === "RESEND_COOLDOWN") return VERIFICATION_COPY.waiting;
   if (reason === "PHONE_INVALID") return VERIFICATION_COPY.invalidPhone;
-  return VERIFICATION_COPY.unavailable;
+  // Unknown failures keep the server's code visible so support can tell what failed.
+  const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : null;
+  const code = typeof reason === "string" && /^[A-Z0-9_]{2,60}$/.test(reason) ? reason : status ? `HTTP ${status}` : null;
+  return code ? `${VERIFICATION_COPY.unavailable} (${code})` : VERIFICATION_COPY.unavailable;
 }
