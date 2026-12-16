@@ -75,7 +75,8 @@ test("a password is offered only when the server says the account has none", () 
 
 test("after a social sign-in: phone first, then one skippable password, then home", () => {
   expect(nextAfterSocial({ needsPhone: true, needsPassword: true }, false)).toBe("complete-phone");
-  expect(nextAfterSocial({ needsPhone: false, needsPassword: true }, false)).toBe("set-password");
+  // No password prompt after sign-in (owner decision); it stays optional in Settings.
+  expect(nextAfterSocial({ needsPhone: false, needsPassword: true }, false)).toBe("home");
   expect(nextAfterSocial({ needsPhone: false, needsPassword: true }, true)).toBe("home");
   expect(nextAfterSocial({ needsPhone: false, needsPassword: false }, false)).toBe("home");
 });
