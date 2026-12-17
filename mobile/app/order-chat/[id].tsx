@@ -99,7 +99,8 @@ function Conversation({ orderId, channel }: { orderId: string; channel: ChatChan
       <NativeText nativeID="order-chat-original" style={{ color: colors.onSurface, fontSize: 16, fontWeight: "700" }}>{rider ? t("كابتن الطلب", "Order driver") : chat?.storeName ?? t("المتجر", "Store")}</NativeText>
       <Text style={{ color: colors.onSurfaceVariant }}>{`#${orderId.slice(-10)}`}</Text>
     </View>
-    <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", padding: 16, gap: 14 }}
+      onLayout={() => { if (nearBottom.current) scroll.current?.scrollToEnd({ animated: false }); }} keyboardShouldPersistTaps="handled"
       onScroll={event => { const { contentSize, contentOffset, layoutMeasurement } = event.nativeEvent; nearBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} scrollEventThrottle={100}
       onContentSizeChange={() => { if (nearBottom.current) scroll.current?.scrollToEnd({ animated: true }); }}>
       {query.isPending && <ActivityIndicator accessibilityLabel={t("محادثة الطلب", "Order conversation")} />}

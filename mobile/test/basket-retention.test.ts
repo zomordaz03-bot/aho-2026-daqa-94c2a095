@@ -25,7 +25,7 @@ test("unfinished checkout restores all store baskets after restart", () => {
 
 test("changing the open basket never deletes another store's products", () => {
   cart.add(store, product, 2);
-  cart.add({ _id: "s2", name: "متجر تاني" }, product, 3);
+  cart.add({ _id: "s2", name: "متجر تاني", deliveryFee: 1200 }, product, 3);
   cart.setActive("s1");
   cart.setQuantity(cart.get().lines[0].key, 4);
   expect(restoreBaskets(getJSON("cart.v3")).baskets.find((b) => b.storeId === "s2")?.lines[0].quantity).toBe(3);
@@ -34,7 +34,7 @@ test("changing the open basket never deletes another store's products", () => {
 
 test("only the completed store is removed while unfinished baskets stay saved", () => {
   cart.add(store, product, 2);
-  cart.add({ _id: "s2", name: "متجر تاني" }, product, 3);
+  cart.add({ _id: "s2", name: "متجر تاني", deliveryFee: 1200 }, product, 3);
   cart.clearStore("s1");
   expect(restoreBaskets(getJSON("cart.v3")).baskets.map((b) => b.storeId)).toEqual(["s2"]);
 });

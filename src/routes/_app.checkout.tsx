@@ -4,7 +4,7 @@ import { useCheckoutVerification } from "../../shared/use-checkout-verification"
 import { VERIFICATION_COPY } from "../../shared/checkout-verification";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, getAccessToken } from "@/lib/api";
+import { api, ApiError, getAccessToken } from "@/lib/api";
 import { PrescriptionScan } from "@/components/PrescriptionScan";
 import { Button } from "@/components/ui/button";
 import { prescriptionRequestOnly, prescriptionOrderFields } from "@/lib/prescription-attachment";
@@ -191,7 +191,7 @@ function CheckoutPage() {
   const requestOnly = prescriptionRequestOnly(cart.items.length, cart.prescription);
   const belowMin = !requestOnly && minOrder > 0 && subtotal < minOrder;
   const walletBalance = availableBalance(walletQ.data?.balance ?? 0);
-  const walletEnough = walletBalance >= total;
+  const walletEnough = walletQ.isSuccess && !walletQ.isError && walletBalance >= total;
   const usingWallet = payMethod === "wallet" && walletEnough;
 
   // سبب واضح يمنع تأكيد الطلب — من غيره الزرار كان بيتقفل من غير ما العميل يعرف ليه.
@@ -348,6 +348,15 @@ function CheckoutPage() {
     onError: async (error) => {
       if (verification.handleError(error)) return;
       if (cart.prescription && !usingWallet) return;
+      const explicitlyRejected = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      if (!explicitlyRejected) {
+        // A timeout or server error can hide an order the server accepted. Keep the same
+        // attempt (same Idempotency-Key) and never claim the payment failed.
+        toast.error("مقدرناش نأكد نتيجة الطلب. راجع طلباتك قبل محاولة دفع تانية.");
+        void qc.invalidateQueries({ queryKey: ["orders"] });
+        void walletQ.refetch();
+        return;
+      }
       notifications.push({
         kind: "payment",
         status: "error",

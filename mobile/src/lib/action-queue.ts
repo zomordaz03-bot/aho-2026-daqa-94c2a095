@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { api, auth, ApiError } from "./api";
 import { getJSON, setJSON, accountGeneration, accountOwner, onAccountChange } from "./storage";
-import { orderPaymentRequest } from "./native-security";
 
 /**
  * Offline action queue.
  *
- * Write actions (cancelling an order, confirming/updating a payment) are
+ * Order cancellations are
  * persisted to MMKV when they can't reach the server. They render as
  * "معلّقة" in the UI and are flushed automatically the moment connectivity
  * comes back — each entry is retried until the server accepts it or rejects
@@ -17,7 +16,7 @@ import { orderPaymentRequest } from "./native-security";
 const QUEUE_KEY = "actions.queue.v1";
 const MAX_ATTEMPTS = 5;
 
-export type QueuedActionKind = "cancel-order" | "payment-update";
+export type QueuedActionKind = "cancel-order";
 
 export type QueuedAction = {
   id: string;
@@ -41,7 +40,8 @@ onAccountChange(() => listeners.forEach((listener) => listener([])));
 
 function read(): QueuedAction[] {
   const list = getJSON<QueuedAction[]>(QUEUE_KEY);
-  return Array.isArray(list) ? list : [];
+  // Old offline payment writes lack a verified gateway receipt: discard them.
+  return Array.isArray(list) ? list.filter(a => a?.kind === "cancel-order") : [];
 }
 
 function write(list: QueuedAction[]) {
@@ -110,11 +110,10 @@ export async function flushQueue(client?: QueryClient): Promise<void> {
     for (const action of read().filter((a) => a.status === "pending")) {
       if (generation !== accountGeneration()) break;
       try {
-        const payment = action.kind === "payment-update" ? orderPaymentRequest(action.orderId, { method: (action.body as { paymentMethod?: string; method?: string })?.paymentMethod ?? (action.body as { method?: string })?.method }) : null;
-        await api(payment?.path ?? action.path, {
-          method: payment?.method ?? action.method,
-          headers: payment?.headers ?? action.headers ?? { "Idempotency-Key": `cancel-${action.orderId}` },
-          ...(action.body ? { body: JSON.stringify(payment?.body ?? action.body) } : {}),
+        await api(action.path, {
+          method: action.method,
+          headers: action.headers ?? { "Idempotency-Key": `cancel-${action.orderId}` },
+          ...(action.body ? { body: JSON.stringify(action.body) } : {}),
         });
         if (generation !== accountGeneration()) break;
         removeAction(action.id);
