@@ -1046,6 +1046,7 @@ export const EN: Record<string, string> = {
  "تعذر فتح صفحة الدفع. جرّب تاني.": "Couldn’t open the payment page. Try again.",
  "جرّب تاني بوسيلة دفع تانية": "Try again with another payment method",
  "جرّب تاني": "Try again",
+ "الدفع محتاج مراجعة من فريق الدعم. ما تدفعش تاني — ابعتلهم رقم العملية اللي تحت.": "This payment needs a support review. Don’t pay again — send them the transaction number below.",
  "مقدرناش نأكد الشحن. ما تدفعش تاني وراجع الدعم برقم العملية.": "We couldn’t confirm the top-up. Don’t pay again; contact support with the transaction number.",
  "سبقنا الوقت! استمتع بطلبك": "Ahead of time! Enjoy your order",
  "وصل في الموعد 🙌": "Arrived on time 🙌",
