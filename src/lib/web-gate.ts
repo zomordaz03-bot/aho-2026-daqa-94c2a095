@@ -21,7 +21,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export function renderGatePage(kind: "install" | "return-to-app", url: URL): string {
   const deep = kind === "return-to-app" ? "aho://" : "aho://";
-  const title = kind === "return-to-app" ? "تمت عملية الدفع — ارجع لتطبيق أهوه" : "أهوه متاح على تطبيق الموبايل فقط";
+  const title = kind === "return-to-app" ? "راجع حالة الدفع في تطبيق أهوه" : "أهوه متاح على تطبيق الموبايل فقط";
   const body =
     kind === "return-to-app"
       ? "اضغط الزر علشان ترجع للتطبيق وتشوف حالة الدفع."
