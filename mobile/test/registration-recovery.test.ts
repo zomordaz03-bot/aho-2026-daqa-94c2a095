@@ -1,3 +1,4 @@
+import { mockFetch } from "./mock-fetch";
 import { afterEach, expect, test } from "bun:test";
 import { clearRegistrationDraft, completeRegistration, getRegistrationDraft, REGISTRATION_DRAFT_MS, registrationResendSeconds, requestRegistrationCode } from "../src/lib/registration";
 import { secureGetJSON } from "../src/lib/secure-storage";
@@ -32,7 +33,7 @@ test("registration requests an official code before creating the account with si
 
 test("delivery failure keeps a recoverable draft without claiming account creation", async () => {
   let calls = 0;
-  globalThis.fetch = (async () => { calls++; return new Response(JSON.stringify({ ok: false, message: "EMAIL_PROVIDER_ERROR" }), { status: 500 }); }) as typeof fetch;
+  globalThis.fetch = mockFetch(async () => { calls++; return new Response(JSON.stringify({ ok: false, message: "EMAIL_PROVIDER_ERROR" }), { status: 500 }); });
   await expect(requestRegistrationCode(details)).rejects.toThrow("EMAIL_PROVIDER_ERROR");
   expect(calls).toBe(1);
   expect(getRegistrationDraft()?.codeRequested).toBe(false);
@@ -43,7 +44,7 @@ test("delivery failure keeps a recoverable draft without claiming account creati
 test("resend waits 45 seconds and never creates another account", async () => {
   let now = realNow(); Date.now = () => now;
   let calls = 0;
-  globalThis.fetch = (async () => { calls++; return new Response(JSON.stringify({ ok: true })); }) as typeof fetch;
+  globalThis.fetch = mockFetch(async () => { calls++; return new Response(JSON.stringify({ ok: true })); });
   await requestRegistrationCode(details);
   expect(registrationResendSeconds()).toBe(45);
   await expect(requestRegistrationCode()).rejects.toThrow();
@@ -70,7 +71,7 @@ test("invalid codes retain the draft and allow a corrected registration", async 
 
 test("expired registration credentials are deleted after ten minutes", async () => {
   let now = realNow(); Date.now = () => now;
-  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true }))) as typeof fetch;
+  globalThis.fetch = mockFetch(async () => new Response(JSON.stringify({ ok: true })));
   await requestRegistrationCode(details);
   expect(REGISTRATION_DRAFT_MS).toBe(600000);
   now += 600000;

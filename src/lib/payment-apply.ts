@@ -1,53 +1,25 @@
-// تطبيق نتيجة عملية دفع ناجحة (شحن محفظة / اشتراك / دفع طلب) مرة واحدة فقط.
-import { api } from "@/lib/api";
-import { claimIntent, fetchPendingIntents, type PaymentIntent } from "@/lib/easykash";
-import { topUpWallet } from "@/lib/wallet";
-import { plusApi } from "@/lib/plus";
+// Shared by the payment result screen and the foreground recovery watcher.
+import { settleIntent, fetchPendingIntents, type PaymentIntent } from "@/lib/easykash";
 
-export async function applyIntent(intent: PaymentIntent): Promise<string> {
-  const meta = intent.metadata ?? {};
-
-  if (intent.purpose === "wallet_topup") {
-    await topUpWallet(intent.amountPiasters, "easykash", intent.reference);
-    return "تم شحن رصيد AHO Pay";
+export function settlementMessage(intent: PaymentIntent): string | null {
+  if (intent.status !== "claimed" || intent.settled !== true) return null;
+  switch (intent.purpose) {
+    case "wallet_topup": return "تم شحن رصيد AHO Pay";
+    case "plus_subscription": return "تم تفعيل اشتراك AHO Plus";
+    case "order": return "تم دفع طلبك بنجاح";
   }
-
-  if (intent.purpose === "plus_subscription") {
-    const subscription = await plusApi.get();
-    if (!subscription || subscription.status !== "active") throw new Error("تأكيد الاشتراك قيد المعالجة");
-    return "تم تفعيل اشتراك AHO Plus";
-  }
-
-  const orderId = meta["orderId"] ? String(meta["orderId"]) : null;
-  if (orderId) {
-    // عقد الباك اند: { paymentRef, method } — card | wallet | kiosk | cash
-    const method =
-      intent.paymentMethod === "mobile_wallet"
-        ? "wallet"
-        : (intent.paymentMethod ?? "card");
-    await api(`/customer/orders/${orderId}/pay`, {
-      method: "POST",
-      headers: { "Idempotency-Key": `pay-${orderId}` },
-      body: JSON.stringify({ paymentRef: intent.reference, method }),
-    });
-  }
-  return "تم دفع طلبك بنجاح";
 }
 
-/**
- * بيلقط أي عملية اتأكّد دفعها من البوابة والعميل لسه مرجعش لصفحة النتيجة
- * (زي الدفع من تطبيق المحفظة) وبيطبّقها. بيرجّع رسائل النجاح.
- */
 export async function settlePendingPayments(): Promise<
   { reference: string; text: string; intent: PaymentIntent }[]
 > {
-  const pending = await fetchPendingIntents().catch(() => []);
+  const pending = await fetchPendingIntents();
   const done: { reference: string; text: string; intent: PaymentIntent }[] = [];
   for (const intent of pending) {
-    const claimed = await claimIntent(intent.reference).catch(() => null);
-    if (!claimed) continue; // اتطبّقت قبل كده من تبويب تاني
-    const text = await applyIntent(claimed).catch(() => null);
-    if (text) done.push({ reference: claimed.reference, text, intent: claimed });
+    const settled = await settleIntent(intent.reference).catch(() => null);
+    if (!settled || settled.reference !== intent.reference || settled.newlySettled !== true) continue;
+    const text = settlementMessage(settled);
+    if (text) done.push({ reference: settled.reference, text, intent: settled });
   }
   return done;
 }

@@ -29,6 +29,7 @@ import { startAppStateSync, startNetworkSync } from "@/lib/offline";
 import { pruneCache } from "@/lib/cache";
 import { syncFavorites } from "@/lib/favorites";
 import { startActionQueue } from "@/lib/action-queue";
+import { startPaymentRecovery } from "@/lib/payment-recovery";
 import { migrateLegacySecrets } from "@/lib/secure-storage";
 import { ensureStartupDirection } from "@/lib/direction";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -97,8 +98,9 @@ export default function RootLayout() {
 
   // Pause queries while offline and auto-resync order data on reconnect.
   useEffect(() => startNetworkSync(client), [client]);
-  // Offline write actions (cancel / payment) are sent as soon as the net is back.
+  // Offline cancellations are sent as soon as the net is back.
   useEffect(() => startActionQueue(client), [client]);
+  useEffect(() => startPaymentRecovery(client), [client]);
   // Background/foreground awareness: no refetching while the app is hidden.
   useEffect(() => startAppStateSync(), []);
 
